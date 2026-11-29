@@ -51,11 +51,12 @@ const summary: ScreeningSummary = {
   thresholds: { include: 0.85, exclude: 0.8, source: "calibration" },
 }
 
-const fetchScreeningSummary = vi.fn(async () => summary)
+const fetchScreeningSummary = vi.fn(async (): Promise<ScreeningSummary> => summary)
+const saveScreeningOverrides = vi.fn<(runId: string, body: unknown) => Promise<void>>(async () => {})
 
 vi.mock("@/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api")>()
-  return { ...actual, fetchScreeningSummary: () => fetchScreeningSummary() }
+  return { ...actual, fetchScreeningSummary: () => fetchScreeningSummary(), saveScreeningOverrides: (id: string, b: unknown) => saveScreeningOverrides(id, b) }
 })
 
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }))
@@ -76,6 +77,42 @@ async function rowFor(title: string) {
 describe("ScreeningReviewView", () => {
   beforeEach(() => {
     fetchScreeningSummary.mockClear()
+    saveScreeningOverrides.mockClear()
+  })
+
+  it("shows an override saved on the server, with its reason, and clears it there", async () => {
+    const saved = { decision: "exclude", reason: "Wrong setting", confidence: 1, decided_by: "human_override" } as const
+    const ai = { ai_decision: "include", ai_reason: "Fits the question", ai_confidence: 0.9 } as const
+    fetchScreeningSummary.mockResolvedValueOnce({
+      ...summary,
+      papers: [paper({ paper_id: "p2", title: "Paper Two", final_decision: "exclude", ...saved, ...ai })],
+    })
+    const user = userEvent.setup()
+    renderView()
+    const row = await rowFor("Paper Two")
+    expect(within(row).getByText("Override: Exclude")).toBeInTheDocument()
+    await user.click(within(row).getByRole("button", { name: /Paper Two/ }))
+    expect(within(row).getByLabelText("Reason for override")).toHaveValue("Wrong setting")
+    expect(within(row).getByText("Fits the question")).toBeInTheDocument()
+    expect(saveScreeningOverrides).not.toHaveBeenCalled()
+    await user.click(within(row).getByRole("button", { name: "Include" }))
+    expect(within(row).queryByText(/Override:/)).not.toBeInTheDocument()
+    await vi.waitFor(() => expect(saveScreeningOverrides).toHaveBeenCalledWith("run-1", { overrides: [], cleared: ["p2"] }))
+  })
+
+  it("saves a new override without approving, and approval does not clear it", async () => {
+    const user = userEvent.setup()
+    const onApprove = vi.fn(async () => {})
+    renderView(onApprove)
+    await user.click(within(await rowFor("Paper Two")).getByRole("button", { name: "Exclude" }))
+    const body = { overrides: [{ paper_id: "p2", decision: "exclude" }], cleared: [] }
+    await vi.waitFor(() => expect(saveScreeningOverrides).toHaveBeenCalledWith("run-1", body))
+    expect(onApprove).not.toHaveBeenCalled()
+    await user.click(screen.getByRole("button", { name: /Approve screening/ }))
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: /Approve and start/ }))
+    expect(await screen.findByText(/Screening approved. Extraction is starting./)).toBeInTheDocument()
+    await new Promise((resolve) => setTimeout(resolve, 500))
+    expect(saveScreeningOverrides).toHaveBeenCalledTimes(1)
   })
 
   it("is read-only once screening was approved", async () => {
