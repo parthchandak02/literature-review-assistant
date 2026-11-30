@@ -97,7 +97,8 @@ Enforced by `scripts/check.py api` against Section 10.1 below. Update this table
 | GET | /api/run/{run_id}/papers-reference | Included papers list with PDF/TXT file availability flags |
 | GET | /api/run/{run_id}/papers/{paper_id}/file | Stream PDF or TXT file for a specific included paper |
 | POST | /api/run/{run_id}/fetch-pdfs | Retroactive full-text fetch for completed runs; returns `{attempted, succeeded, failed}` |
-| GET | /api/run/{run_id}/screening-summary | Human-in-the-loop screening summary: one row per screened paper with its final decision (`final_decision`, `stage`, `exclusion_reason`, `decided_by`, `automation_step`: PRISMA automation step when an automated step removed it before any reviewer decision, else null) plus `thresholds` |
+| GET | /api/run/{run_id}/screening-summary | Human-in-the-loop screening summary: one row per screened paper with its final decision (`final_decision`, `stage`, `exclusion_reason`, `decided_by`, `ai_decision`/`ai_reason`/`ai_confidence`: best non-human decision at that stage, `automation_step`: PRISMA automation step when an automated step removed it before any reviewer decision, else null) plus `thresholds` |
+| PUT | /api/run/{run_id}/screening-overrides | Save (`overrides`) or clear (`cleared` paper ids) gate overrides as `human_override` rows before approval; no resume, no criteria refinement |
 | POST | /api/run/{run_id}/approve-screening | Approve screening (idempotent overrides) and unblock HumanReviewCheckpointNode |
 | GET | /api/run/{run_id}/knowledge-graph | Force-directed knowledge graph nodes and edges for EvidenceNetworkViz |
 | GET | /api/run/{run_id}/prisma-checklist | PRISMA 2020 compliance checklist (item-by-item pass/fail/partial) |
