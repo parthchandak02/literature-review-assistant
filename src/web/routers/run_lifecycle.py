@@ -454,10 +454,15 @@ async def generate_config_stream(req: _GenerateConfigRequest) -> StreamingRespon
         raise HTTPException(status_code=422, detail="research_question must not be empty")
 
     env_overrides: dict[str, str] = {}
-    if req.fireworks_api_key.strip():
-        env_overrides["FIREWORKS_API_KEY"] = req.fireworks_api_key.strip()
-    elif req.gemini_api_key.strip():
-        env_overrides["GEMINI_API_KEY"] = req.gemini_api_key.strip()
+    for field, env_name in (
+        ("fireworks_api_key", "FIREWORKS_API_KEY"),
+        ("gemini_api_key", "GEMINI_API_KEY"),
+        ("anthropic_api_key", "ANTHROPIC_API_KEY"),
+        ("openrouter_api_key", "OPENROUTER_API_KEY"),
+    ):
+        value = getattr(req, field).strip()
+        if value:
+            env_overrides[env_name] = value
 
     cfg = _load_configs(settings_path="config/settings.yaml")[1]
     agent_cfg = cfg.agents.get("config_generation") or cfg.agents.get("search")

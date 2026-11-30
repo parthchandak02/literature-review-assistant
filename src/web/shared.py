@@ -112,6 +112,8 @@ class _GenerateConfigRequest(BaseModel):
     research_question: str
     fireworks_api_key: str = ""
     gemini_api_key: str = ""
+    anthropic_api_key: str = ""
+    openrouter_api_key: str = ""
     generation_profile: Literal["standard", "health_sdg"] = "standard"
     review_type: Literal["systematic", "scoping"] = "systematic"
     question_framework: Literal["pico", "picos", "peco", "pcc"] | None = None
