@@ -34,7 +34,7 @@ from src.llm.pydantic_client import (
     _parse_retry_after,
     _run_with_retry,
 )
-from src.llm.registry import build_agent, normalize_agent_model_prefix, rate_tier_for_model
+from src.llm.registry import accepts_sampling_params, build_agent, normalize_agent_model_prefix, rate_tier_for_model
 from src.models import SettingsConfig
 
 logger = logging.getLogger(__name__)
@@ -43,6 +43,14 @@ _DEFAULT_TIMEOUT_SECONDS = 120.0
 _chat_clients: dict[float, PydanticAIClient] = {}
 _embedder_cache: dict[tuple[str, int], Embedder] = {}
 _image_clients: dict[float, PydanticAIImageClient] = {}
+
+
+def _settings_for(model: str, temperature: float, timeout_seconds: float) -> ModelSettings:
+    """ModelSettings without temperature for models that reject sampling params (current Claude models)."""
+    settings = ModelSettings(timeout=timeout_seconds)
+    if accepts_sampling_params(model):
+        settings["temperature"] = temperature
+    return settings
 
 
 def resolve_agent(settings: SettingsConfig, key: str) -> AgentRuntimeConfig:
@@ -200,7 +208,7 @@ async def run_text_with_web_tools(
         output_type=str,
         capabilities=[NativeTool(WebSearchTool()), NativeTool(WebFetchTool())],
     )
-    model_settings = ModelSettings(temperature=temperature, timeout=timeout_seconds)
+    model_settings = _settings_for(model, temperature, timeout_seconds)
     if on_progress is None:
         result = await _run_with_retry(agent, prompt, model_settings=model_settings)
         return result.output
@@ -245,7 +253,7 @@ async def run_native_structured_json(
     result = await _run_with_retry(
         agent,
         prompt,
-        model_settings=ModelSettings(temperature=temperature, timeout=timeout_seconds),
+        model_settings=_settings_for(model, temperature, timeout_seconds),
     )
     if isinstance(result.output, dict):
         import json

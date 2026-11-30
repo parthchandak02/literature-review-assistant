@@ -12,6 +12,7 @@ from pydantic import BaseModel
 
 from src.config.env_context import get_env
 from src.config.execution_profiles import apply_execution_profile
+from src.config.model_tiers import resolve_model_tiers
 from src.llm.registry import required_env_keys_from_settings
 from src.models import ReviewConfig, SettingsConfig
 
@@ -102,7 +103,7 @@ def load_configs(
 ) -> tuple[ReviewConfig, SettingsConfig]:
     load_dotenv()
     review = ReviewConfig.model_validate(_read_yaml(review_path))
-    raw_settings = _read_yaml(settings_path)
+    raw_settings = resolve_model_tiers(_read_yaml(settings_path))
     settings = SettingsConfig.model_validate(raw_settings)
     unknown = find_unknown_settings_keys(raw_settings, SettingsConfig)
     if unknown:

@@ -1,9 +1,12 @@
 llm:
-  # Fireworks AI task-tier routing (serverless; verify ids via live API):
-  # - deepseek-v4p1-flash: bulk screening, batch rank, HyDE, rerank
-  # - gpt-oss-120b: low-volume tie-breakers (adjudicator)
-  # - glm-5p3: extraction, RoB, writing, humanizer
-  # - minimax-m3: PDF vision table extraction (multimodal; not text-only DeepSeek)
+  # Models: pick them HERE. Every model field below says "tier:<name>"; change a tier line to switch all its
+  # agents at once. Override without editing this file: LITREVIEW_MODEL_FAST / _SMART / _VISION env vars
+  # (e.g. LITREVIEW_MODEL_SMART=anthropic:claude-sonnet-5-5). Prefixes: anthropic:, openrouter:, google:, ...
+  # 2026-11-29: Fireworks account suspended; everything on Claude Haiku 5.5 for now.
+  model_tiers:
+    fast: "anthropic:claude-haiku-5-5"    # bulk screening, search, ranking, HyDE, rerank
+    smart: "anthropic:claude-haiku-5-5"   # adjudication, extraction, quality, writing, humanizer
+    vision: "anthropic:claude-haiku-5-5"  # PDF table and figure extraction
   # Values are conservative relative to provider rate limits.
   flash_rpm: 60
   flash_lite_rpm: 120
@@ -13,6 +16,16 @@ llm:
   # Pricing fallback for models that may not yet exist in genai-prices.
   # Key is bare model ref (without provider prefix).
   price_fallback_per_mtok:
+    # Claude list prices (per 1M tokens, prompts up to 100K for Haiku 5.5), checked 2026-11-29.
+    claude-haiku-5-5:
+      input_per_mtok: 0.10
+      output_per_mtok: 0.50
+    claude-sonnet-5-5:
+      input_per_mtok: 2.00
+      output_per_mtok: 10.00
+    claude-opus-5-5:
+      input_per_mtok: 4.00
+      output_per_mtok: 20.00
     # Fireworks serverless list prices (checked 2026-09-26, fireworks.ai/models).
     accounts/fireworks/models/deepseek-v4p1-flash:
       input_per_mtok: 0.22
@@ -62,58 +75,58 @@ llm:
 
 agents:
   screening_reviewer_a:
-    model: "fireworks:accounts/fireworks/models/deepseek-v4p1-flash"
+    model: "tier:fast"
     temperature: 0.1
   screening_reviewer_b:
-    model: "fireworks:accounts/fireworks/models/deepseek-v4p1-flash"
+    model: "tier:fast"
     temperature: 0.1
   screening_adjudicator:
-    model: "fireworks:accounts/fireworks/models/gpt-oss-120b"
+    model: "tier:smart"
     temperature: 0.2
   search:
-    model: "fireworks:accounts/fireworks/models/deepseek-v4p1-flash"
+    model: "tier:fast"
     temperature: 0.1
   extraction:
-    model: "fireworks:accounts/fireworks/models/glm-5p3"
+    model: "tier:smart"
     temperature: 0.1
   quality_assessment:
-    model: "fireworks:accounts/fireworks/models/glm-5p3"
+    model: "tier:smart"
     temperature: 0.2
   study_type_detection:
-    model: "fireworks:accounts/fireworks/models/deepseek-v4p1-flash"
+    model: "tier:fast"
     temperature: 0.2
   writing:
-    model: "fireworks:accounts/fireworks/models/glm-5p3"
+    model: "tier:smart"
     temperature: 0.2
   abstract_generation:
-    model: "fireworks:accounts/fireworks/models/deepseek-v4p1-flash"
+    model: "tier:fast"
     temperature: 0.2
   humanizer:
-    model: "fireworks:accounts/fireworks/models/glm-5p3"
+    model: "tier:smart"
     temperature: 0.3
   contradiction_resolver:
-    model: "fireworks:accounts/fireworks/models/glm-5p3"
+    model: "tier:smart"
     temperature: 0.2
   criteria_refinement:
-    model: "fireworks:accounts/fireworks/models/glm-5p3"
+    model: "tier:smart"
     temperature: 0.2
   table_extraction:
-    model: "fireworks:accounts/fireworks/models/minimax-m3"
+    model: "tier:vision"
     temperature: 0.1
   config_generation:
-    model: "fireworks:accounts/fireworks/models/deepseek-v4p1-flash"
+    model: "tier:fast"
     temperature: 0.3
   batch_screener:
-    model: "fireworks:accounts/fireworks/models/deepseek-v4p1-flash"
+    model: "tier:fast"
     temperature: 0.1
   concept_diagrams:
-    model: "fireworks:accounts/fireworks/models/deepseek-v4p1-flash"
+    model: "tier:fast"
     temperature: 0.3
   research_diagram_preparer:
-    model: "fireworks:accounts/fireworks/models/deepseek-v4p1-flash"
+    model: "tier:fast"
     temperature: 0.2
   research_diagram_placement:
-    model: "fireworks:accounts/fireworks/models/deepseek-v4p1-flash"
+    model: "tier:fast"
     temperature: 0.1
   # ImageGenerationTool requires a Google image-capable model (not DeepSeek chat).
   research_diagram_drawing:
@@ -123,10 +136,10 @@ agents:
     model: "google:gemini-3.8-flash"
     temperature: 0.1
   narrative:
-    model: "fireworks:accounts/fireworks/models/deepseek-v4p1-flash"
+    model: "tier:fast"
     temperature: 0.2
   citation_matching:
-    model: "fireworks:accounts/fireworks/models/deepseek-v4p1-flash"
+    model: "tier:fast"
     temperature: 0.0
 
 diagram_generation:
@@ -316,9 +329,9 @@ rag:
   chunk_max_words: 400
   chunk_overlap_sentences: 2
   use_hyde: true
-  hyde_model: "fireworks:accounts/fireworks/models/deepseek-v4p1-flash"
+  hyde_model: "tier:fast"
   rerank: true
-  reranker_model: "fireworks:accounts/fireworks/models/deepseek-v4p1-flash"
+  reranker_model: "tier:fast"
   candidate_k: 20      # Retrieved per section before reranking
   final_k: 8           # Final context chunks injected into writing prompt
   min_chunks_per_section: 1
@@ -390,7 +403,7 @@ extraction:
   crossref_links_full_text: true
   use_pdf_vision: true
   # DeepSeek V4 chat models are text-only; MiniMax M3 is serverless multimodal (512k ctx).
-  pdf_vision_model: "fireworks:accounts/fireworks/models/minimax-m3"
+  pdf_vision_model: "tier:vision"
   full_text_min_chars: 500
   # Papers extracted concurrently; each paper's classify+extract+RoB steps run sequentially within it.
   extraction_concurrency: 4

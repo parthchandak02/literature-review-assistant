@@ -33,7 +33,7 @@ from pydantic import BaseModel
 from pydantic_ai import Agent, NativeOutput, StructuredDict
 from pydantic_ai.settings import ModelSettings
 
-from src.llm.registry import build_agent
+from src.llm.registry import accepts_sampling_params, build_agent
 
 logger = logging.getLogger(__name__)
 
@@ -172,7 +172,9 @@ def _model_settings(
     structured: bool,
 ) -> ModelSettings:
     """Build per-request ModelSettings, applying provider-specific structured-output fixes."""
-    settings: ModelSettings = ModelSettings(temperature=temperature, timeout=timeout)
+    settings: ModelSettings = ModelSettings(timeout=timeout)
+    if accepts_sampling_params(model):
+        settings["temperature"] = temperature
     extra_body = reasoning_extra_body(model)
     if extra_body is not None:
         settings["extra_body"] = extra_body

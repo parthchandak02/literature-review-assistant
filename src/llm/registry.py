@@ -49,6 +49,11 @@ PREFIX_TO_PROVIDER_ID: dict[str, str] = {
 }
 
 
+def accepts_sampling_params(model: str) -> bool:
+    """False for models that reject temperature/top_p (current Claude models return HTTP 400 on them)."""
+    return not model.startswith("anthropic:")
+
+
 def normalize_agent_model_prefix(model: str) -> str:
     """Map settings.yaml ``google:`` aliases to PydanticAI's ``google-gla:`` agent prefix."""
     if model.startswith("google:"):

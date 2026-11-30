@@ -1103,6 +1103,13 @@ class LLMRateLimitConfig(BaseModel):
             "Applies to PydanticAI ModelSettings.timeout."
         ),
     )
+    model_tiers: dict[str, str] = Field(
+        default_factory=dict,
+        description=(
+            "Named model tiers (fast, smart, vision, ...). Any model field may say 'tier:<name>'; "
+            "LITREVIEW_MODEL_<TIER> env vars override. Resolved at load time (src/config/model_tiers.py)."
+        ),
+    )
     price_fallback_per_mtok: dict[str, PriceFallbackConfig] = Field(
         default_factory=dict,
         description=(
