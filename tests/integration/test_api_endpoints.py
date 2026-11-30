@@ -1340,6 +1340,7 @@ async def test_start_run_valid_payload_accepted(client: httpx.AsyncClient) -> No
         "review_yaml": yaml.safe_dump(review_payload),
         "gemini_api_key": "fake-key-for-test",
         "fireworks_api_key": "fake-key-for-test",
+        "anthropic_api_key": "fake-key-for-test",
         "run_root": "/tmp/litreview_test_runs",
     }
     response = await client.post("/api/run", json=req)
@@ -1383,6 +1384,7 @@ async def test_start_run_with_masterlist_valid_payload_accepted(client: httpx.As
             "review_yaml": yaml.safe_dump(review_payload),
             "gemini_api_key": "fake-key-for-test",
             "fireworks_api_key": "fake-key-for-test",
+            "anthropic_api_key": "fake-key-for-test",
             "run_root": "/tmp/litreview_test_runs",
         },
         files={"csv_file": ("master.csv", csv_content.encode("utf-8"), "text/csv")},
@@ -1401,6 +1403,7 @@ async def test_start_run_with_masterlist_rejects_invalid_csv(client: httpx.Async
             "review_yaml": "research_question: test\n",
             "gemini_api_key": "fake-key-for-test",
             "fireworks_api_key": "fake-key-for-test",
+            "anthropic_api_key": "fake-key-for-test",
             "run_root": "/tmp/litreview_test_runs",
         },
         files={"csv_file": ("master.csv", b"Authors,Year\nA,2024\n", "text/csv")},
@@ -1417,6 +1420,7 @@ async def test_start_run_with_masterlist_rejects_empty_file(client: httpx.AsyncC
             "review_yaml": "research_question: test\n",
             "gemini_api_key": "fake-key-for-test",
             "fireworks_api_key": "fake-key-for-test",
+            "anthropic_api_key": "fake-key-for-test",
             "run_root": "/tmp/litreview_test_runs",
         },
         files={"csv_file": ("master.csv", b"", "text/csv")},
@@ -1457,6 +1461,7 @@ async def test_start_run_with_supplementary_csv_valid_payload_accepted(client: h
             "review_yaml": yaml.safe_dump(review_payload),
             "gemini_api_key": "fake-key-for-test",
             "fireworks_api_key": "fake-key-for-test",
+            "anthropic_api_key": "fake-key-for-test",
             "run_root": "/tmp/litreview_test_runs",
         },
         files={"csv_file": ("supplementary.csv", csv_content.encode("utf-8"), "text/csv")},
@@ -1526,6 +1531,7 @@ async def test_start_run_with_supplementary_csv_drops_old_staged_paths(client: h
             "review_yaml": yaml.safe_dump(review_payload),
             "gemini_api_key": "fake-key-for-test",
             "fireworks_api_key": "fake-key-for-test",
+            "anthropic_api_key": "fake-key-for-test",
             "run_root": "/tmp/litreview_test_runs",
         },
         files={"csv_file": ("supplementary.csv", csv_content.encode("utf-8"), "text/csv")},
@@ -2266,7 +2272,7 @@ async def test_generate_config_stream_includes_topic_routing_metadata(
 
     resp = await client.post(
         "/api/config/generate/stream",
-        json={"research_question": "test question", "fireworks_api_key": "test-key"},
+        json={"research_question": "test question", "fireworks_api_key": "test-key", "anthropic_api_key": "test-key"},
     )
     assert resp.status_code == 200
     payloads: list[dict[str, object]] = []
@@ -2349,7 +2355,7 @@ search_overrides:
 
     resp = await client.post(
         "/api/config/generate/stream",
-        json={"research_question": "test question", "fireworks_api_key": "test-key"},
+        json={"research_question": "test question", "fireworks_api_key": "test-key", "anthropic_api_key": "test-key"},
     )
     assert resp.status_code == 200
     payloads: list[dict[str, object]] = []
@@ -2400,6 +2406,7 @@ async def test_generate_config_stream_passes_health_sdg_profile(
         json={
             "research_question": "test question",
             "fireworks_api_key": "test-key",
+            "anthropic_api_key": "test-key",
             "generation_profile": "health_sdg",
         },
     )
