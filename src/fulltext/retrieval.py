@@ -601,8 +601,8 @@ async def _fetch_arxiv(
         if not is_pdf_bytes(body):
             _append_diag(diagnostics, "arXiv", "response is not a PDF")
             return None
-        # Parse PDF to text for consistency with other tiers
-        text = await _parse_pdf_body(body, max_chars=_SD_MIN_CHARS * 2)
+        # Parse PDF up to the standard full-text budget so downstream screening and extraction see the whole paper
+        text = await _parse_pdf_body(body, max_chars=_LP_MAX_CHARS)
         if len(text.strip()) >= _SD_MIN_CHARS:
             return FullTextResult(text=text, source="arxiv_pdf", pdf_bytes=body)
         # Fallback: return PDF bytes only (caller can parse)
@@ -651,7 +651,7 @@ async def _fetch_biorxiv_medrxiv(
                         body = await resp.read()
                 if not is_pdf_bytes(body):
                     continue
-                text = await _parse_pdf_body(body, max_chars=_SD_MIN_CHARS * 2)
+                text = await _parse_pdf_body(body, max_chars=_LP_MAX_CHARS)
                 if len(text.strip()) >= _SD_MIN_CHARS:
                     return FullTextResult(
                         text=text,
@@ -743,7 +743,7 @@ async def _fetch_openalex_content(
                         body = await resp.read()
                 if not is_pdf_bytes(body):
                     continue
-                text = await _parse_pdf_body(body, max_chars=_SD_MIN_CHARS * 2)
+                text = await _parse_pdf_body(body, max_chars=_LP_MAX_CHARS)
                 if len(text.strip()) >= _SD_MIN_CHARS:
                     logger.info("OpenAlex Content: PDF fetched from %s", pdf_url[:70])
                     return FullTextResult(text=text, source="openalex_content", pdf_bytes=body)
@@ -996,7 +996,7 @@ async def _fetch_crossref_links(
                         body = await resp.read()
                 if not is_pdf_bytes(body):
                     continue
-                text = await _parse_pdf_body(body, max_chars=_SD_MIN_CHARS * 2)
+                text = await _parse_pdf_body(body, max_chars=_LP_MAX_CHARS)
                 if len(text.strip()) >= _SD_MIN_CHARS:
                     return FullTextResult(text=text, source="crossref_link", pdf_bytes=body)
                 return FullTextResult(text="", source="crossref_link", pdf_bytes=body)
