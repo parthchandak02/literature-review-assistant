@@ -74,6 +74,7 @@ export {
   fetchWorkflowValidationChecks,
   fetchScreeningSummary,
   approveScreening,
+  saveScreeningOverrides,
   fetchKnowledgeGraph,
   fetchPdfsForRun,
   type StoredApiKeys,
