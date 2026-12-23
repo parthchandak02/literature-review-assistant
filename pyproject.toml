@@ -7,7 +7,7 @@ license = { text = "MIT" }
 requires-python = ">=3.11"
 dependencies = [
   "pydantic>=2.0",
-  "pydantic-ai>=1.0.0",
+  "pydantic-ai-slim[ag-ui,anthropic,bedrock,cli,cohere,evals,fastmcp,google,groq,logfire,mcp,mistral,openai,retries,spec,temporal,ui,vertexai,xai]>=1.107.6,<2",
   "statsmodels>=0.14",
   "scipy>=1.11",
   "matplotlib>=3.8",
@@ -130,7 +130,7 @@ ignore = ["E501", "UP042", "UP045"]
 exclude-newer = "7 days"
 # Security floors for transitive dependencies (Dependabot advisories).
 # google-genai>=2.34 keeps the 2.x SDK and drops the Python 3.14 _UnionGenericAlias warning.
-constraint-dependencies = ["pydantic-ai>=1.107.6,<2", "google-genai>=2.34.0,<3", "virtualenv>=21.14.9", "sentence-transformers>=5.6.0,<6", "mcp>=1.30.0", "opentelemetry-api>=1.45.1", "requests>=2.33.0"]
-# xai-sdk (pulled in by pydantic-ai's xai extra, unused here) caps packaging <26,
+constraint-dependencies = ["pydantic-ai-slim>=1.107.6,<2", "google-genai>=2.34.0,<3", "virtualenv>=21.14.9", "sentence-transformers>=5.6.0,<6", "mcp>=1.30.0", "opentelemetry-api>=1.45.1", "requests>=2.33.0", "transformers>=5.25.0"]
+# xai-sdk (pulled in by pydantic-ai-slim's xai extra, unused here) caps packaging <26,
 # which blocks the patched virtualenv used by pre-commit.
 override-dependencies = ["packaging>=26.3"]
