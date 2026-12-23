@@ -48,7 +48,7 @@ cmd_run() {
   mkdir -p "${dest}"
   log "backup start: ${SRC} -> ${dest}"
 
-  rsync -a \
+  rsync -a --no-perms \
     --exclude '*.db' --exclude '*.db-wal' --exclude '*.db-shm' --exclude '*.db-journal' \
     --exclude '.DS_Store' \
     "${SRC}/" "${dest}/"
