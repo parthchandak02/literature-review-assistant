@@ -136,8 +136,9 @@ Expected edge behavior: unauthenticated requests return HTTP 302 to `parthchanda
 
 `runs/` is gitignored and is the only copy of every review. On 2026-08-24..09-01 the whole folder was lost with no backup, so keep the backup job running.
 
-- Destination: Google Drive for desktop, `My Drive/PROJECTS/Literature Review Assistant/runs-backup` (override with `LITREVIEW_BACKUP_DIR`).
-- `./scripts/backup.sh run` copies files with `rsync` and snapshots every SQLite DB with `.backup` (safe while runs are live). It never deletes from the backup.
+- Destination: Google Drive for desktop, `My Drive/PROJECTS/Literature Review Assistant/runs-backup` (override with `LITREVIEW_BACKUP_DIR`). On the VPS the `litreview-backup` unit sets `LITREVIEW_BACKUP_DIR=/srv/backups/litreview`.
+- `./scripts/backup.sh run` copies files with `mkdir` + `cp` (no permission-preserving `rsync`/`tar`) and snapshots every SQLite DB with `.backup` (safe while runs are live). It never deletes from the backup. That copy path is required on the VPS: the unit sets `RestrictSUIDSGID=yes`, which makes `rsync -a` exit 23 on setgid `runs/` folders.
+- If a backup folder is left owner-only (`2700`) after a failed run, restore group read with `./scripts/backup.sh repair-modes`. Run that outside the hardened unit; `RestrictSUIDSGID` blocks `chmod` on setgid directories.
 - Schedule: PM2 app `litreview-backup` (`cron_restart: 0 3 * * *`, daily at 03:00). Start once: `pm2 start ecosystem.config.js --only litreview-backup && pm2 save`.
 - launchd is not used by default: macOS blocks launchd jobs from the external SSD and CloudStorage unless `/bin/bash` has Full Disk Access.
 - Restore: stop the API, `rsync -a --ignore-existing "<backup>/" runs/`, restart the API (`./scripts/backup.sh restore` prints the exact command).
