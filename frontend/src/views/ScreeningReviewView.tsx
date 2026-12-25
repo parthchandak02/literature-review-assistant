@@ -49,7 +49,7 @@ export function ScreeningReviewView({
   readOnly: gatePassed = false,
 }: ScreeningReviewViewProps) {
   const summaryQuery = useScreeningSummary(runId)
-  const review = useScreeningReview(workflowId || runId, summaryQuery.data?.papers ?? NO_PAPERS, { readOnly: gatePassed })
+  const review = useScreeningReview(workflowId || runId, summaryQuery.data?.papers ?? NO_PAPERS, { readOnly: gatePassed, runId })
   const { state, dispatch, visibleRows, visibleKeys, decide } = review
   const [status, setStatus] = useState<ApprovalStatus>({ kind: "idle" })
   // An approval started here keeps its bar (progress, retry) after the gate clears.

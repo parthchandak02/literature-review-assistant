@@ -20,6 +20,10 @@ export interface ScreenedPaper {
   decided_by?: string | null
   /** PRISMA automation step when an automated step removed the paper before any reviewer decision. */
   automation_step?: string | null
+  /** Best non-human decision at this stage; differs from `decision` when a human override is saved. */
+  ai_decision?: "include" | "uncertain" | "exclude" | null
+  ai_reason?: string | null
+  ai_confidence?: number | null
 }
 
 export interface ScreeningThresholds {
@@ -116,6 +120,18 @@ export async function approveScreening(
   const body = overrides && overrides.length > 0 ? { overrides } : { overrides: [] }
   await apiFetch(`/run/${runId}/approve-screening`, {
     method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  })
+}
+
+/** Save or clear gate overrides before approval; does not resume the run. */
+export async function saveScreeningOverrides(
+  runId: string,
+  body: { overrides: ScreeningOverride[]; cleared: string[] },
+): Promise<void> {
+  await apiFetch(`/run/${runId}/screening-overrides`, {
+    method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   })

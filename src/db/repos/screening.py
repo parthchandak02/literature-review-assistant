@@ -517,6 +517,41 @@ class ScreeningRepo:
             )
         return stage
 
+    async def clear_human_overrides(self, workflow_id: str, paper_ids: list[str]) -> None:
+        """Delete human overrides and restore each overridden final decision to the best AI decision."""
+        args = [(workflow_id, paper_id) for paper_id in paper_ids]
+        await self.db.executemany(
+            """
+            UPDATE dual_screening_results AS d SET final_decision = COALESCE((
+                SELECT s.decision FROM screening_decisions s
+                WHERE s.workflow_id = d.workflow_id AND s.paper_id = d.paper_id AND s.stage = d.stage
+                  AND s.reviewer_type != 'human_override'
+                ORDER BY CASE s.reviewer_type WHEN 'adjudicator' THEN 1 WHEN 'reviewer_a' THEN 2
+                         WHEN 'reviewer_b' THEN 3 ELSE 4 END, datetime(s.created_at) DESC, s.id DESC
+                LIMIT 1), d.final_decision)
+            WHERE d.workflow_id = ? AND d.paper_id = ? AND EXISTS (
+                SELECT 1 FROM screening_decisions h WHERE h.workflow_id = d.workflow_id
+                  AND h.paper_id = d.paper_id AND h.stage = d.stage AND h.reviewer_type = 'human_override')
+            """,
+            args,
+        )
+        # A stage the override alone created has no AI decision to fall back on.
+        await self.db.executemany(
+            """
+            DELETE FROM dual_screening_results AS d WHERE d.workflow_id = ? AND d.paper_id = ? AND NOT EXISTS (
+                SELECT 1 FROM screening_decisions s WHERE s.workflow_id = d.workflow_id
+                  AND s.paper_id = d.paper_id AND s.stage = d.stage AND s.reviewer_type != 'human_override')
+              AND EXISTS (
+                SELECT 1 FROM screening_decisions h WHERE h.workflow_id = d.workflow_id
+                  AND h.paper_id = d.paper_id AND h.stage = d.stage AND h.reviewer_type = 'human_override')
+            """,
+            args,
+        )
+        await self.db.executemany(
+            "DELETE FROM screening_decisions WHERE workflow_id = ? AND paper_id = ? AND reviewer_type = 'human_override'",
+            args,
+        )
+
     async def get_title_abstract_include_ids(self, workflow_id: str) -> set[str]:
         """Paper IDs that passed title/abstract screening (include or uncertain).
 

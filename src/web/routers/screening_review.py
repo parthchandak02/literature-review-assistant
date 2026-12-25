@@ -12,7 +12,7 @@ from src.db.repos.screening import ScreeningRepo
 from src.models import PrismaAutomationStep
 from src.models.papers import clean_abstract, decode_html_entities
 from src.web.run_resolver import resolve_registry_entry, resolve_runtime_db
-from src.web.shared import ApproveScreeningRequest, ResumeRequest
+from src.web.shared import ApproveScreeningRequest, ResumeRequest, SaveScreeningOverridesRequest
 from src.web.state import _lifecycle_coordinator, _resume_wrapper
 
 router = APIRouter(tags=["screening_review"])
@@ -54,12 +54,16 @@ SELECT
     p.paper_id, p.title, p.authors, p.year, p.source_database, p.doi, p.abstract,
     f.stage,
     COALESCE(d.final_decision, sd.decision) AS final_decision,
-    sd.reason, sd.confidence, sd.exclusion_reason, sd.reviewer_type
+    sd.reason, sd.confidence, sd.exclusion_reason, sd.reviewer_type,
+    ai.decision AS ai_decision, ai.reason AS ai_reason, ai.confidence AS ai_confidence
 FROM final_stage f
 JOIN papers p ON p.paper_id = f.paper_id
 LEFT JOIN dual_screening_results d
     ON d.workflow_id = :wf AND d.paper_id = f.paper_id AND d.stage = f.stage
 LEFT JOIN decision_ranked sd ON sd.paper_id = f.paper_id AND sd.stage = f.stage AND sd.rn = 1
+-- Best AI decision: the next-ranked row under a human override (at most one per stage).
+LEFT JOIN decision_ranked ai ON ai.paper_id = f.paper_id AND ai.stage = f.stage
+    AND ai.rn = CASE WHEN sd.reviewer_type = 'human_override' THEN 2 ELSE 1 END
 """
 
 _DECISION_ORDER = {"include": 0, "uncertain": 1, "exclude": 2}
@@ -149,6 +153,9 @@ async def get_screening_summary(run_id: str) -> dict:
                 "confidence": row["confidence"],
                 "exclusion_reason": row["exclusion_reason"],
                 "decided_by": row["reviewer_type"],
+                "ai_decision": _normalize_final_decision(row["ai_decision"]) if row["ai_decision"] else None,
+                "ai_reason": row["ai_reason"],
+                "ai_confidence": row["ai_confidence"],
                 "automation_step": _automation_step_value(automation_steps.get(str(row["paper_id"]))),
             }
         )
@@ -163,6 +170,30 @@ async def get_screening_summary(run_id: str) -> dict:
             "Review AI screening decisions below. POST /api/run/{run_id}/approve-screening to proceed with extraction."
         ),
     }
+
+
+@router.put("/api/run/{run_id}/screening-overrides")
+async def save_screening_overrides(run_id: str, body: SaveScreeningOverridesRequest) -> dict[str, int]:
+    """Save or clear gate overrides before approval. Does not resume the run or refine criteria."""
+    invalid = sorted({o.decision for o in body.overrides if o.decision not in _OVERRIDE_DECISIONS})
+    if invalid:
+        raise HTTPException(status_code=422, detail=f"Unsupported override decision(s): {', '.join(invalid)}")
+    db_path = await resolve_runtime_db(run_id)
+    if not pathlib.Path(db_path).exists():
+        raise HTTPException(status_code=404, detail="Run database not found")
+    from src.db.database import get_db as _get_run_db
+
+    async with _get_run_db(db_path) as db:
+        async with db.execute("SELECT workflow_id FROM workflows LIMIT 1") as cur:
+            row = await cur.fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="No workflow found in run database")
+        repo = ScreeningRepo(db)
+        saved = {o.paper_id for o in body.overrides}
+        await repo.clear_human_overrides(str(row[0]), [p for p in body.cleared if p not in saved])
+        await repo.apply_human_overrides(str(row[0]), [(o.paper_id, o.decision, o.reason) for o in body.overrides])
+        await db.commit()
+    return {"saved": len(body.overrides), "cleared": len(body.cleared)}
 
 
 @router.post("/api/run/{run_id}/approve-screening")

@@ -133,6 +133,13 @@ class ApproveScreeningRequest(pydantic.BaseModel):
     overrides: list[ScreeningOverride] = []
 
 
+class SaveScreeningOverridesRequest(pydantic.BaseModel):
+    """Request body for saving gate overrides before approval."""
+
+    overrides: list[ScreeningOverride] = []
+    cleared: list[str] = []
+
+
 class SubmitProsperoRequest(pydantic.BaseModel):
     """Request body for submit-prospero endpoint."""
 

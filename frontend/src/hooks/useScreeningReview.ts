@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef } from "react"
 import { useQuery } from "@tanstack/react-query"
-import { fetchScreeningSummary } from "@/lib/api"
+import { fetchScreeningSummary, saveScreeningOverrides } from "@/lib/api"
 import { automationBreakdown } from "@/lib/automationSteps"
 import type { ScreenedPaper, ScreeningOverride, ScreeningSummary } from "@/lib/api"
 import {
@@ -8,6 +8,7 @@ import {
   countFilterTabs,
   countFinalDecisions,
   isAutomationRow,
+  isHumanDecision,
   selectVisibleRows,
   type AiDecision,
   type HumanDecision,
@@ -87,6 +88,35 @@ function writeOverrides(storageKey: string, overrides: OverrideMap) {
     // sessionStorage unavailable (private mode / quota); keep in-memory state only
   }
 }
+
+/** Overrides saved on the server (human_override rows), keyed by paper. */
+export function serverOverrides(papers: readonly ScreenedPaper[]): OverrideMap {
+  const out = new Map<string, ScreeningOverride>()
+  for (const p of papers) {
+    const { paper_id, decision, reason } = p
+    if (!isHumanDecision(p) || (decision !== "include" && decision !== "exclude")) continue
+    const saved = reason && reason !== "human override" ? reason : ""
+    out.set(paper_id, saved ? { paper_id, decision, reason: saved } : { paper_id, decision })
+  }
+  return out
+}
+
+/** Editable gate: rows show the AI call under a saved override; the override map carries the human one. */
+const withAiDecision = (p: ScreenedPaper): ScreenedPaper =>
+  isHumanDecision(p) && p.ai_decision
+    ? { ...p, decision: p.ai_decision, final_decision: p.ai_decision, reason: p.ai_reason ?? null, confidence: p.ai_confidence ?? null, decided_by: null }
+    : p
+
+/** Overrides to save and paper ids to clear so the server matches `next`. */
+export function diffOverrides(saved: OverrideMap, next: OverrideMap) {
+  const changed = (o: ScreeningOverride) => {
+    const prev = saved.get(o.paper_id)
+    return !prev || prev.decision !== o.decision || (prev.reason ?? "") !== (o.reason ?? "")
+  }
+  return { overrides: Array.from(next.values()).filter(changed), cleared: Array.from(saved.keys()).filter((k) => !next.has(k)) }
+}
+
+const SAVE_DELAY_MS = 400
 
 export const UNDO_LIMIT = 200
 
@@ -265,12 +295,19 @@ export function moveFocus(visibleKeys: readonly string[], current: string | null
 export function useScreeningReview(
   scopeId: string,
   papers: readonly ScreenedPaper[],
-  { readOnly = false }: { readOnly?: boolean } = {},
+  { readOnly = false, runId }: { readOnly?: boolean; runId?: string } = {},
 ) {
   const storageKey = screeningOverridesStorageKey(scopeId)
-  const [state, dispatch] = useReducer(reviewReducer, storageKey, (key) =>
+  const [state, rawDispatch] = useReducer(reviewReducer, storageKey, (key) =>
     initialReviewState(readOnly ? new Map() : readOverrides(key)),
   )
+  // What the server holds; null until saved overrides have been loaded into the map.
+  const savedRef = useRef<OverrideMap | null>(null)
+  const dispatch = useCallback((action: ReviewAction) => {
+    // Approval already applied the overrides; resetting the map must not clear them on the server.
+    if (action.type === "resetOverrides" && savedRef.current) savedRef.current = new Map()
+    rawDispatch(action)
+  }, [])
 
   // Overrides load from storage only once the view is editable; until then nothing is written back.
   const hydrated = useRef(!readOnly)
@@ -280,10 +317,36 @@ export function useScreeningReview(
   useEffect(() => {
     if (readOnly || hydrated.current) return
     hydrated.current = true
-    dispatch({ type: "hydrate", overrides: readOverrides(storageKey) })
+    rawDispatch({ type: "hydrate", overrides: readOverrides(storageKey) })
   }, [readOnly, storageKey])
 
-  const rows = useMemo(() => buildRows(papers), [papers])
+  // Load overrides saved on the server once; local unsaved edits from this tab win.
+  useEffect(() => {
+    if (readOnly || !runId || !hydrated.current || savedRef.current || papers.length === 0) return
+    const saved = serverOverrides(papers)
+    savedRef.current = saved
+    if (saved.size > 0) rawDispatch({ type: "hydrate", overrides: new Map([...saved, ...state.overrides]) })
+  }, [readOnly, runId, papers, state.overrides])
+
+  // Save each change as human_override rows so decisions survive closing the tab.
+  useEffect(() => {
+    const saved = savedRef.current
+    if (readOnly || !runId || !saved) return
+    const diff = diffOverrides(saved, state.overrides)
+    if (diff.overrides.length === 0 && diff.cleared.length === 0) return
+    const next = state.overrides
+    const timer = setTimeout(() => {
+      savedRef.current = next
+      saveScreeningOverrides(runId, diff).catch((err: unknown) => {
+        if (savedRef.current === next) savedRef.current = saved
+        console.warn("Saving screening overrides failed", err)
+      })
+    }, SAVE_DELAY_MS)
+    return () => clearTimeout(timer)
+  }, [readOnly, runId, state.overrides])
+
+  const rowPapers = useMemo(() => (readOnly ? papers : papers.map(withAiDecision)), [readOnly, papers])
+  const rows = useMemo(() => buildRows(rowPapers), [rowPapers])
   const aiByKey = useMemo(() => new Map(rows.map((r) => [r.key, r.paper.decision])), [rows])
 
   const visibleRows = useMemo(
@@ -317,7 +380,7 @@ export function useScreeningReview(
       })
       if (targets.length > 0) dispatch({ type: "decide", targets, decision })
     },
-    [aiByKey],
+    [aiByKey, dispatch],
   )
 
   const overrideList = useMemo(() => Array.from(state.overrides.values()), [state.overrides])
