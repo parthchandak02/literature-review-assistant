@@ -12,7 +12,7 @@ from src.db.repos.screening import ScreeningRepo
 from src.models import PrismaAutomationStep
 from src.models.papers import clean_abstract, decode_html_entities
 from src.web.run_resolver import resolve_registry_entry, resolve_runtime_db
-from src.web.shared import ApproveScreeningRequest, ResumeRequest
+from src.web.shared import ApproveScreeningRequest, ResumeRequest, stored_paper_pdf_path
 from src.web.state import _lifecycle_coordinator, _resume_wrapper
 
 router = APIRouter(tags=["screening_review"])
@@ -119,6 +119,7 @@ async def get_screening_summary(run_id: str) -> dict:
     db_path = await resolve_runtime_db(run_id)
     if not pathlib.Path(db_path).exists():
         raise HTTPException(status_code=404, detail="Run database not found")
+    run_dir = pathlib.Path(db_path).parent
 
     async with aiosqlite.connect(db_path) as db:
         db.row_factory = aiosqlite.Row
@@ -150,6 +151,7 @@ async def get_screening_summary(run_id: str) -> dict:
                 "exclusion_reason": row["exclusion_reason"],
                 "decided_by": row["reviewer_type"],
                 "automation_step": _automation_step_value(automation_steps.get(str(row["paper_id"]))),
+                "has_file": stored_paper_pdf_path(run_dir, str(row["paper_id"])) is not None,
             }
         )
     papers.sort(key=lambda p: (_DECISION_ORDER[p["final_decision"]], -(p["year"] or 0), p["paper_id"]))

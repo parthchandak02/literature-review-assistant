@@ -21,8 +21,25 @@ from pydantic import BaseModel
 
 from src.db.database import connect_sqlite
 from src.models import ManuscriptAuditResult
+from src.search.pdf_parse import path_is_valid_pdf
 
 _logger = logging.getLogger(__name__)
+
+
+def stored_paper_pdf_path(run_dir: pathlib.Path, paper_id: str) -> pathlib.Path | None:
+    """Return the on-disk PDF for a paper when it is a safe path under ``papers/``."""
+    if not paper_id or paper_id in {".", ".."} or "/" in paper_id or "\\" in paper_id:
+        return None
+    candidate = run_dir / "papers" / f"{paper_id}.pdf"
+    try:
+        resolved = candidate.resolve()
+        papers_root = (run_dir / "papers").resolve()
+        if not resolved.is_relative_to(papers_root):
+            return None
+    except OSError:
+        return None
+    return candidate if path_is_valid_pdf(candidate) else None
+
 
 # ---------------------------------------------------------------------------
 # Request / response models

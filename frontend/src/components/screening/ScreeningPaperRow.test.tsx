@@ -32,15 +32,20 @@ function makeRow(overrides: Partial<ScreenedPaper> = {}): ScreeningRowData {
   }
 }
 
-function renderRow(row: ScreeningRowData, override: ScreeningOverride | null = null) {
+function renderRow(
+  row: ScreeningRowData,
+  override: ScreeningOverride | null = null,
+  expanded = false,
+) {
   const noop = vi.fn()
   render(
     <div role="grid">
       <ScreeningPaperRow
+        runId="run-1"
         row={row}
         override={override}
         focused
-        expanded={false}
+        expanded={expanded}
         selected={false}
         onDecide={noop}
         onClearOverride={noop}
@@ -89,5 +94,27 @@ describe("ScreeningPaperRow automation removals", () => {
     renderRow(makeRow({ automation_step: "keyword_ranking", decided_by: "keyword_filter", confidence: null }))
     expect(screen.getByText(/Auto-removed · keyword ranking/)).toBeInTheDocument()
     expect(screen.queryByText(/AI: Exclude/)).not.toBeInTheDocument()
+  })
+})
+
+describe("ScreeningPaperRow full-text file", () => {
+  it("opens the stored PDF on an expanded full-text row", () => {
+    renderRow(makeRow({ stage: "fulltext", has_file: true }), null, true)
+    const link = screen.getByRole("link", { name: "Open PDF" })
+    expect(link).toHaveAttribute("href", "/api/run/run-1/papers/p1/file")
+    expect(screen.queryByText("Full text was not retrieved.")).not.toBeInTheDocument()
+  })
+
+  it("says the full text was not retrieved when no PDF is stored", () => {
+    renderRow(makeRow({ stage: "fulltext", has_file: false }), null, true)
+    expect(screen.getByText("Full text was not retrieved.")).toBeInTheDocument()
+    expect(screen.queryByRole("link", { name: "Open PDF" })).not.toBeInTheDocument()
+  })
+
+  it("leaves title and abstract rows unchanged", () => {
+    renderRow(makeRow({ stage: "title_abstract", has_file: true }), null, true)
+    expect(screen.queryByRole("link", { name: "Open PDF" })).not.toBeInTheDocument()
+    expect(screen.queryByText("Full text was not retrieved.")).not.toBeInTheDocument()
+    expect(screen.queryByText("Full text")).not.toBeInTheDocument()
   })
 })

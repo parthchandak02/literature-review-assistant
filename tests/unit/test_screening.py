@@ -21,8 +21,9 @@ from src.models import (
     SettingsConfig,
 )
 from src.models.config import ScreeningConfig
-from src.screening.dual_screener import DualReviewerScreener, ReviewerSpec, ScreeningLLMClient
+from src.screening.dual_screener import DualReviewerScreener, ReviewerSpec, ScreeningLLMClient, save_retrieved_pdfs
 from src.screening.prompts import reviewer_a_prompt
+from src.search.pdf_retrieval import PDFRetrievalResult
 
 
 class _ScriptedClient(ScreeningLLMClient):
@@ -1032,3 +1033,18 @@ async def test_run_reviewer_prefers_typed_single_response_when_available(tmp_pat
         decision = await screener.screen_title_abstract("wf-single-typed", paper)
     assert decision.decision == ScreeningDecisionType.INCLUDE
     assert typed_client.single_calls >= 1
+
+
+def test_save_retrieved_pdfs_writes_valid_pdf_bytes(tmp_path) -> None:
+    pdf = b"%PDF-1.4 " + b"x" * 120
+    save_retrieved_pdfs(
+        tmp_path,
+        {
+            "p1": PDFRetrievalResult(paper_id="p1", pdf_bytes=pdf, success=True, full_text="body"),
+            "p2": PDFRetrievalResult(paper_id="p2", pdf_bytes=b"not-a-pdf", success=True, full_text="body"),
+            "../escape": PDFRetrievalResult(paper_id="../escape", pdf_bytes=pdf, success=True, full_text="body"),
+        },
+    )
+    assert (tmp_path / "papers" / "p1.pdf").read_bytes() == pdf
+    assert not (tmp_path / "papers" / "p2.pdf").exists()
+    assert not (tmp_path / "escape.pdf").exists()

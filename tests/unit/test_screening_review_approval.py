@@ -152,6 +152,19 @@ async def test_summary_returns_one_final_decision_per_paper(patched_router: Path
     legacy = {"title", "authors", "year", "source_database", "doi", "abstract", "reason", "confidence"}
     assert legacy <= set(by_id["p1"])
     assert [p["final_decision"] for p in result["papers"]] == ["include", "include", "exclude", "exclude"]
+    assert by_id["p1"]["has_file"] is False
+
+
+@pytest.mark.asyncio
+async def test_summary_has_file_when_pdf_is_stored(patched_router: Path) -> None:
+    await _seed(patched_router, with_fulltext=True)
+    papers_dir = patched_router.parent / "papers"
+    papers_dir.mkdir()
+    (papers_dir / "p1.pdf").write_bytes(b"%PDF-1.4 stored")
+    result = await screening_review.get_screening_summary("run1")
+    by_id = {p["paper_id"]: p for p in result["papers"]}
+    assert by_id["p1"]["has_file"] is True
+    assert by_id["p2"]["has_file"] is False
 
 
 @pytest.mark.asyncio

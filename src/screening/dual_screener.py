@@ -48,7 +48,24 @@ from src.screening.prompts import (
     reviewer_a_prompt,
     reviewer_b_prompt,
 )
+from src.search.pdf_parse import is_pdf_bytes
 from src.search.pdf_retrieval import FullTextCoverageSummary, PDFRetrievalResult, PDFRetriever
+
+
+def save_retrieved_pdfs(run_dir: Path, results: dict[str, PDFRetrievalResult]) -> None:
+    """Write retrieved PDF bytes next to the run so the screening gate can open them."""
+    papers_dir = run_dir / "papers"
+    papers_dir.mkdir(parents=True, exist_ok=True)
+    for paper_id, result in results.items():
+        if not paper_id or paper_id in {".", ".."} or "/" in paper_id or "\\" in paper_id:
+            continue
+        if not is_pdf_bytes(result.pdf_bytes):
+            continue
+        dest = papers_dir / f"{paper_id}.pdf"
+        if dest.exists():
+            continue
+        dest.write_bytes(result.pdf_bytes or b"")
+
 
 ScreeningResponse = ScreeningResponsePayload
 _BatchScreeningItem = BatchScreeningItemPayload
@@ -434,6 +451,8 @@ class DualReviewerScreener:
                         for paper_id, result in chunk_results.items():
                             if result.success and result.full_text.strip():
                                 full_text_by_paper[paper_id] = result.full_text
+                        if coverage_report_path:
+                            save_retrieved_pdfs(Path(coverage_report_path).parent, chunk_results)
                         processed_so_far += chunk_len
 
                     coverage = self._coverage_from_map(to_process, full_text_by_paper)

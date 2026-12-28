@@ -20,6 +20,8 @@ export interface ScreenedPaper {
   decided_by?: string | null
   /** PRISMA automation step when an automated step removed the paper before any reviewer decision. */
   automation_step?: string | null
+  /** True when a retrieved PDF is stored for this paper. */
+  has_file?: boolean
 }
 
 export interface ScreeningThresholds {

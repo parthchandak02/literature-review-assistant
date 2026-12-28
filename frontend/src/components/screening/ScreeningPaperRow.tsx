@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils"
 import { humanizeSource, humanizeStage } from "@/lib/humanize"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import type { ScreeningOverride } from "@/lib/api"
+import { paperFileUrl, type ScreeningOverride } from "@/lib/api"
 import {
   AutomationBadge,
   ConfidenceMeter,
@@ -25,6 +25,7 @@ import {
 } from "./screeningModel"
 
 export interface ScreeningPaperRowProps {
+  runId: string
   row: ScreeningRowData
   override: ScreeningOverride | null
   focused: boolean
@@ -40,6 +41,7 @@ export interface ScreeningPaperRowProps {
 }
 
 export const ScreeningPaperRow = memo(function ScreeningPaperRow({
+  runId,
   row,
   override,
   focused,
@@ -194,6 +196,26 @@ export const ScreeningPaperRow = memo(function ScreeningPaperRow({
                   >
                     {paper.doi}
                   </a>
+                </dd>
+              </>
+            )}
+            {paper.stage === "fulltext" && (
+              <>
+                <dt className="text-muted">Full text</dt>
+                <dd>
+                  {paper.has_file ? (
+                    <a
+                      href={paperFileUrl(runId, paper.paper_id)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      tabIndex={innerTab}
+                      className="text-intent-primary-text hover:underline"
+                    >
+                      Open PDF
+                    </a>
+                  ) : (
+                    <span className="text-foreground">Full text was not retrieved.</span>
+                  )}
                 </dd>
               </>
             )}

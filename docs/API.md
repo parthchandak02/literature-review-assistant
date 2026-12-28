@@ -95,9 +95,9 @@ Enforced by `scripts/check.py api` against Section 10.1 below. Update this table
 | PATCH | /api/notes/{workflow_id} | Update run notes |
 | GET | /api/notes/stream | SSE stream for notes updates |
 | GET | /api/run/{run_id}/papers-reference | Included papers list with PDF/TXT file availability flags |
-| GET | /api/run/{run_id}/papers/{paper_id}/file | Stream PDF or TXT file for a specific included paper |
+| GET | /api/run/{run_id}/papers/{paper_id}/file | Stream PDF or TXT file for a specific paper (manifest entry, or `papers/{paper_id}.pdf` when that file is stored) |
 | POST | /api/run/{run_id}/fetch-pdfs | Retroactive full-text fetch for completed runs; returns `{attempted, succeeded, failed}` |
-| GET | /api/run/{run_id}/screening-summary | Human-in-the-loop screening summary: one row per screened paper with its final decision (`final_decision`, `stage`, `exclusion_reason`, `decided_by`, `automation_step`: PRISMA automation step when an automated step removed it before any reviewer decision, else null) plus `thresholds` |
+| GET | /api/run/{run_id}/screening-summary | Human-in-the-loop screening summary: one row per screened paper with its final decision (`final_decision`, `stage`, `exclusion_reason`, `decided_by`, `automation_step`: PRISMA automation step when an automated step removed it before any reviewer decision, else null, `has_file`: true when a retrieved PDF is stored) plus `thresholds` |
 | POST | /api/run/{run_id}/approve-screening | Approve screening (idempotent overrides) and unblock HumanReviewCheckpointNode |
 | GET | /api/run/{run_id}/knowledge-graph | Force-directed knowledge graph nodes and edges for EvidenceNetworkViz |
 | GET | /api/run/{run_id}/prisma-checklist | PRISMA 2020 compliance checklist (item-by-item pass/fail/partial) |

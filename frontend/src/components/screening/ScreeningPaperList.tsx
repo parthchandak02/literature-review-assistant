@@ -4,6 +4,7 @@ import { ScreeningPaperRow } from "./ScreeningPaperRow"
 import type { HumanDecision, OverrideMap, ScreeningRowData } from "./screeningModel"
 
 export interface ScreeningPaperListProps {
+  runId: string
   rows: ScreeningRowData[]
   overrides: OverrideMap
   focusedKey: string | null
@@ -19,6 +20,7 @@ export interface ScreeningPaperListProps {
 }
 
 export function ScreeningPaperList({
+  runId,
   rows,
   overrides,
   focusedKey,
@@ -44,6 +46,7 @@ export function ScreeningPaperList({
       {rows.map((row) => (
         <ScreeningPaperRow
           key={row.key}
+          runId={runId}
           row={row}
           override={overrides.get(row.key) ?? null}
           focused={row.key === activeKey}

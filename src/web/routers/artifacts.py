@@ -30,6 +30,7 @@ from src.web.shared import (
     _make_download_slug,
     _query_included_papers_rows,
     _resolve_workflow_id_from_db,
+    stored_paper_pdf_path,
 )
 from src.web.state import _lifecycle_coordinator
 
@@ -487,35 +488,39 @@ async def get_paper_file(run_id: str, paper_id: str) -> StreamingResponse:
     run_dir = pathlib.Path(db_path).parent
     manifest_path = run_dir / "data_papers_manifest.json"
 
-    if not manifest_path.exists():
-        raise HTTPException(status_code=404, detail="No papers manifest found for this run.")
+    file_path: pathlib.Path | None = None
+    title = paper_id
+    missing_detail = "No papers manifest found for this run."
+    if manifest_path.exists():
+        try:
+            manifest = _json.loads(manifest_path.read_text(encoding="utf-8"))
+        except Exception as exc:
+            raise HTTPException(status_code=500, detail=f"Could not read manifest: {exc}") from exc
 
-    try:
-        manifest = _json.loads(manifest_path.read_text(encoding="utf-8"))
-    except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"Could not read manifest: {exc}") from exc
+        entry = manifest.get(paper_id) if isinstance(manifest, dict) else None
+        if not entry:
+            missing_detail = f"Paper {paper_id} not in manifest."
+        else:
+            file_path_str = entry.get("file_path")
+            title = str(entry.get("title") or paper_id)
+            if not file_path_str:
+                missing_detail = "Full-text file not available for this paper. Extraction used abstract only."
+            else:
+                candidate = pathlib.Path(file_path_str)
+                if not candidate.exists():
+                    missing_detail = "Full-text file not found on disk."
+                elif not path_is_valid_pdf(candidate):
+                    missing_detail = "Valid PDF not available for this paper. Use fetch-pdfs to retry retrieval."
+                else:
+                    file_path = candidate
 
-    entry = manifest.get(paper_id)
-    if not entry:
-        raise HTTPException(status_code=404, detail=f"Paper {paper_id} not in manifest.")
-
-    file_path_str = entry.get("file_path")
-    if not file_path_str:
-        raise HTTPException(
-            status_code=404, detail="Full-text file not available for this paper. Extraction used abstract only."
-        )
-
-    file_path = pathlib.Path(file_path_str)
-    if not file_path.exists():
-        raise HTTPException(status_code=404, detail="Full-text file not found on disk.")
-    if not path_is_valid_pdf(file_path):
-        raise HTTPException(
-            status_code=404,
-            detail="Valid PDF not available for this paper. Use fetch-pdfs to retry retrieval.",
-        )
+    if file_path is None:
+        file_path = stored_paper_pdf_path(run_dir, paper_id)
+    if file_path is None:
+        raise HTTPException(status_code=404, detail=missing_detail)
 
     media_type = "application/pdf"
-    safe_title = "".join(c if c.isalnum() or c in " -_" else "_" for c in (entry.get("title", paper_id)[:60]))
+    safe_title = "".join(c if c.isalnum() or c in " -_" else "_" for c in (title[:60]))
     filename = f"{safe_title}{file_path.suffix}"
 
     async def file_iterator() -> Any:

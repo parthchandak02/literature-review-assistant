@@ -224,6 +224,7 @@ export function ScreeningReviewView({
         />
 
         <ScreeningPaperList
+          runId={runId}
           rows={renderedRows}
           overrides={state.overrides}
           focusedKey={focusedVisibleKey}
