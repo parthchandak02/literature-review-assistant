@@ -223,6 +223,53 @@ def test_convert_to_numbered_citations_resolves_author_year_aliases() -> None:
     assert [row[1] for row in ordered] == ["Olorunsogo2026", "Anas2013"]
 
 
+def test_convert_to_numbered_citations_preserves_appearance_order_across_aliases_and_variants() -> None:
+    citations = [
+        (
+            "c1",
+            "Olorunsogo2026",
+            None,
+            "Liberia registry study",
+            '[{"last":"Adeoye","first":"Olorunsogo"}]',
+            2026,
+            "J",
+            None,
+        ),
+        (
+            "c2",
+            "Engineering_Inclusiv",
+            None,
+            "Inclusive engineering",
+            '[{"last":"Lee","first":"Sam"}]',
+            2024,
+            "J",
+            None,
+        ),
+        ("c3", "Smith2021", None, "Baseline cohort", '[{"last":"Smith","first":"Alex"}]', 2021, "J", None),
+    ]
+
+    numbered_alias, ordered_alias = convert_to_numbered_citations(
+        "Early study [Adeoye2026] preceded [Smith2021].",
+        citations,
+    )
+    assert numbered_alias == "Early study [1] preceded [2]."
+    assert [row[1] for row in ordered_alias] == ["Olorunsogo2026", "Smith2021"]
+
+    numbered_variant, ordered_variant = convert_to_numbered_citations(
+        "Evidence from [Engineering Inclusiv] and [Smith2021].",
+        citations,
+    )
+    assert numbered_variant == "Evidence from [1] and [2]."
+    assert [row[1] for row in ordered_variant] == ["Engineering_Inclusiv", "Smith2021"]
+
+    numbered_mixed, ordered_mixed = convert_to_numbered_citations(
+        "First [Adeoye2026], second [Smith2021], again [Olorunsogo2026].",
+        citations,
+    )
+    assert numbered_mixed == "First [1], second [2], again [1]."
+    assert [row[1] for row in ordered_mixed] == ["Olorunsogo2026", "Smith2021"]
+
+
 def test_convert_citations_resolves_author_year_aliases_for_latex() -> None:
     out = _convert_citations(
         "Evidence improved [Adeoye2026, Katib2013].",
