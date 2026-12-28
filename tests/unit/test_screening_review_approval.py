@@ -193,3 +193,26 @@ async def test_approval_rejects_unknown_override_decision(patched_router: Path) 
     with pytest.raises(HTTPException) as exc:
         await screening_review.approve_screening("run1", _body(("p1", "maybe")))
     assert exc.value.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_summary_includes_paper_url_when_present(patched_router: Path) -> None:
+    await _seed(patched_router)
+    async with get_db(str(patched_router)) as db:
+        await db.execute(
+            "UPDATE papers SET doi = NULL, url = ? WHERE paper_id = 'p1'",
+            ("https://pubmed.ncbi.nlm.nih.gov/39104215/",),
+        )
+        await db.execute(
+            "UPDATE papers SET doi = '10.1001/jama.2024.1', url = ? WHERE paper_id = 'p2'",
+            ("https://jamanetwork.com/article/1",),
+        )
+        await db.commit()
+
+    result = await screening_review.get_screening_summary("run1")
+    by_id = {p["paper_id"]: p for p in result["papers"]}
+    assert by_id["p1"]["doi"] is None
+    assert by_id["p1"]["url"] == "https://pubmed.ncbi.nlm.nih.gov/39104215/"
+    assert by_id["p2"]["doi"] == "10.1001/jama.2024.1"
+    assert by_id["p2"]["url"] == "https://jamanetwork.com/article/1"
+    assert by_id["p3"]["url"] is None

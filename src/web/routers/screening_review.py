@@ -51,7 +51,7 @@ decision_ranked AS (
     WHERE workflow_id = :wf
 )
 SELECT
-    p.paper_id, p.title, p.authors, p.year, p.source_database, p.doi, p.abstract,
+    p.paper_id, p.title, p.authors, p.year, p.source_database, p.doi, p.url, p.abstract,
     f.stage,
     COALESCE(d.final_decision, sd.decision) AS final_decision,
     sd.reason, sd.confidence, sd.exclusion_reason, sd.reviewer_type
@@ -141,6 +141,7 @@ async def get_screening_summary(run_id: str) -> dict:
                 "year": row["year"],
                 "source_database": row["source_database"],
                 "doi": row["doi"],
+                "url": row["url"] or None,
                 "abstract": clean_abstract(row["abstract"]) if row["abstract"] else row["abstract"],
                 "stage": row["stage"],
                 "decision": final_decision,

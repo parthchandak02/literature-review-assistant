@@ -32,7 +32,7 @@ function makeRow(overrides: Partial<ScreenedPaper> = {}): ScreeningRowData {
   }
 }
 
-function renderRow(row: ScreeningRowData, override: ScreeningOverride | null = null) {
+function renderRow(row: ScreeningRowData, override: ScreeningOverride | null = null, expanded = false) {
   const noop = vi.fn()
   render(
     <div role="grid">
@@ -40,7 +40,7 @@ function renderRow(row: ScreeningRowData, override: ScreeningOverride | null = n
         row={row}
         override={override}
         focused
-        expanded={false}
+        expanded={expanded}
         selected={false}
         onDecide={noop}
         onClearOverride={noop}
@@ -89,5 +89,34 @@ describe("ScreeningPaperRow automation removals", () => {
     renderRow(makeRow({ automation_step: "keyword_ranking", decided_by: "keyword_filter", confidence: null }))
     expect(screen.getByText(/Auto-removed · keyword ranking/)).toBeInTheDocument()
     expect(screen.queryByText(/AI: Exclude/)).not.toBeInTheDocument()
+  })
+})
+
+describe("ScreeningPaperRow paper links", () => {
+  it("links the paper URL when expanded without a DOI", () => {
+    const url = "https://pubmed.ncbi.nlm.nih.gov/39104215/"
+    renderRow(makeRow({ doi: null, url }), null, true)
+    const link = screen.getByRole("link", { name: url })
+    expect(link).toHaveAttribute("href", url)
+    expect(link).toHaveAttribute("target", "_blank")
+    expect(link).toHaveAttribute("rel", "noopener noreferrer")
+    expect(screen.getByText("URL")).toBeInTheDocument()
+  })
+
+  it("links the DOI when a DOI is present even if a URL also exists", () => {
+    renderRow(
+      makeRow({ doi: "10.1001/jama.2024.1", url: "https://jamanetwork.com/article/1" }),
+      null,
+      true,
+    )
+    const link = screen.getByRole("link", { name: "10.1001/jama.2024.1" })
+    expect(link).toHaveAttribute("href", "https://doi.org/10.1001/jama.2024.1")
+    expect(screen.getByText("DOI")).toBeInTheDocument()
+    expect(screen.queryByRole("link", { name: "https://jamanetwork.com/article/1" })).not.toBeInTheDocument()
+  })
+
+  it("renders no link when neither DOI nor URL is present and ignores non-http URLs", () => {
+    renderRow(makeRow({ doi: null, url: "javascript:alert(1)" }), null, true)
+    expect(screen.queryByRole("link")).not.toBeInTheDocument()
   })
 })

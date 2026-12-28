@@ -8,6 +8,7 @@ export interface ScreenedPaper {
   year: number | null
   source_database: string
   doi: string | null
+  url?: string | null
   abstract: string | null
   stage: string
   /** Same as final_decision; kept for older clients. */

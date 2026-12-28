@@ -60,6 +60,9 @@ export const ScreeningPaperRow = memo(function ScreeningPaperRow({
   const decisionSource: DecisionSource = override || isHumanDecision(paper) ? "human" : "ai"
   const innerTab = focused ? 0 : -1
   const displayTitle = title || "(no title)"
+  const doi = paper.doi?.trim() || null
+  const rawUrl = paper.url?.trim()
+  const safeUrl = rawUrl && /^https?:\/\//i.test(rawUrl) ? rawUrl : null
   const meta = [paper.year ? String(paper.year) : null, paper.source_database ? humanizeSource(paper.source_database) : null].filter(Boolean).join(" · ")
 
   return (
@@ -181,21 +184,38 @@ export const ScreeningPaperRow = memo(function ScreeningPaperRow({
                 <dd className="text-foreground">{humanizeExclusionReason(paper.exclusion_reason)}</dd>
               </>
             )}
-            {paper.doi && (
+            {doi ? (
               <>
                 <dt className="text-muted">DOI</dt>
                 <dd>
                   <a
-                    href={`https://doi.org/${paper.doi}`}
+                    href={`https://doi.org/${doi}`}
                     target="_blank"
                     rel="noopener noreferrer"
                     tabIndex={innerTab}
                     className="text-intent-primary-text hover:underline font-mono"
                   >
-                    {paper.doi}
+                    {doi}
                   </a>
                 </dd>
               </>
+            ) : (
+              safeUrl && (
+                <>
+                  <dt className="text-muted">URL</dt>
+                  <dd>
+                    <a
+                      href={safeUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      tabIndex={innerTab}
+                      className="text-intent-primary-text hover:underline font-mono break-all"
+                    >
+                      {safeUrl}
+                    </a>
+                  </dd>
+                </>
+              )
             )}
           </dl>
           {override && !readOnly && (
