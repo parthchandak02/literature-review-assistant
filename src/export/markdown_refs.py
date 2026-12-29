@@ -363,24 +363,38 @@ def convert_to_numbered_citations(
         canonical_map[_canonical_key(key)] = key
     for alias, mapped_key in alias_map.items():
         canonical_map.setdefault(_canonical_key(alias), _ascii_citekey(mapped_key))
-    ordered_keys = extract_citekeys_in_order(body)  # already returns ASCII-normalized keys
-    # Augment with legacy space-containing keys that extract_citekeys_in_order
-    # intentionally skips (it expects citekey-like tokens).
-    seen_ordered = set(ordered_keys)
-    for m in re.finditer(r"\[([^\]\[]{1,120})\]", body):
+    # Accept Unicode word chars so accented citekeys in the text are captured by the pattern
+    _valid_key = re.compile(r"^[\w][\w0-9_:\- '.]*$", re.UNICODE)
+
+    def _resolve_citekey(raw_part: str) -> str | None:
+        ascii_key = _ascii_citekey(raw_part)
+        if ascii_key in citekey_map:
+            return ascii_key
+        alias_match = alias_map.get(ascii_key)
+        if alias_match:
+            alias_ascii = _ascii_citekey(alias_match)
+            if alias_ascii in citekey_map:
+                return alias_ascii
+            mapped_alias = canonical_map.get(_canonical_key(alias_ascii))
+            if mapped_alias and mapped_alias in citekey_map:
+                return mapped_alias
+        canon = _canonical_key(ascii_key)
+        mapped = canonical_map.get(canon)
+        if mapped and mapped in citekey_map:
+            return mapped
+        return None
+
+    ordered_keys: list[str] = []
+    seen_ordered: set[str] = set()
+    for m in re.finditer(r"\[([^\]\[]+)\]", body):
         for part in [p.strip() for p in re.split(r"[,;]", m.group(1))]:
-            if not part:
+            if not part or not _valid_key.match(part):
                 continue
-            alias_match = alias_map.get(_ascii_citekey(part))
-            if alias_match and alias_match not in seen_ordered:
-                ordered_keys.append(alias_match)
-                seen_ordered.add(alias_match)
-                continue
-            canon = _canonical_key(part)
-            mapped = canonical_map.get(canon)
-            if mapped and mapped not in seen_ordered:
-                ordered_keys.append(mapped)
-                seen_ordered.add(mapped)
+            resolved = _resolve_citekey(part)
+            if resolved and resolved not in seen_ordered:
+                ordered_keys.append(resolved)
+                seen_ordered.add(resolved)
+
     key_to_number: dict[str, int] = {}
     ordered_rows: list[tuple] = []
     n = 1
@@ -390,9 +404,6 @@ def convert_to_numbered_citations(
             ordered_rows.append(citekey_map[key])
             n += 1
 
-    # Accept Unicode word chars so accented citekeys in the text are captured by the pattern
-    _valid_key = re.compile(r"^[\w][\w0-9_:\- '.]*$", re.UNICODE)
-
     def _replacer(match: re.Match) -> str:  # type: ignore[type-arg]
         bracket_content = match.group(1)
         # Split on both commas and semicolons to handle [Smith2023; Jones2024] style
@@ -400,27 +411,19 @@ def convert_to_numbered_citations(
         valid_parts = [p for p in parts if _valid_key.match(p)]
         if not valid_parts:
             return match.group(0)
-        # Normalize each part before catalog lookup (supports space-containing legacy keys).
+        # Resolve each part via unified lookup (supports aliases and legacy space variants).
         nums: list[int] = []
         for p in valid_parts:
-            ascii_key = _ascii_citekey(p)
-            if ascii_key in key_to_number:
-                nums.append(key_to_number[ascii_key])
-                continue
-            alias_match = alias_map.get(ascii_key)
-            if alias_match and alias_match in key_to_number:
-                nums.append(key_to_number[alias_match])
-                continue
-            canon = _canonical_key(ascii_key)
-            mapped = canonical_map.get(canon)
-            if mapped and mapped in key_to_number:
-                nums.append(key_to_number[mapped])
-        if not nums:
+            resolved = _resolve_citekey(p)
+            if resolved and resolved in key_to_number:
+                nums.append(key_to_number[resolved])
+        # A long bracket is a citation group only when every part is a known key; otherwise it is prose.
+        if not nums or (len(bracket_content) > 120 and len(nums) < len(parts)):
             return match.group(0)
         return ", ".join(f"[{num}]" for num in nums)
 
     # Extend outer pattern to capture Unicode letters so accented citekeys are matched
-    new_body = re.sub(r"\[([^\]\[]{1,120})\]", _replacer, body)
+    new_body = re.sub(r"\[([^\]\[]+)\]", _replacer, body)
     return new_body, ordered_rows
 
 
