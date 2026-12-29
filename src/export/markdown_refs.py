@@ -386,7 +386,7 @@ def convert_to_numbered_citations(
 
     ordered_keys: list[str] = []
     seen_ordered: set[str] = set()
-    for m in re.finditer(r"\[([^\]\[]{1,120})\]", body):
+    for m in re.finditer(r"\[([^\]\[]+)\]", body):
         for part in [p.strip() for p in re.split(r"[,;]", m.group(1))]:
             if not part or not _valid_key.match(part):
                 continue
@@ -417,12 +417,13 @@ def convert_to_numbered_citations(
             resolved = _resolve_citekey(p)
             if resolved and resolved in key_to_number:
                 nums.append(key_to_number[resolved])
-        if not nums:
+        # A long bracket is a citation group only when every part is a known key; otherwise it is prose.
+        if not nums or (len(bracket_content) > 120 and len(nums) < len(parts)):
             return match.group(0)
         return ", ".join(f"[{num}]" for num in nums)
 
     # Extend outer pattern to capture Unicode letters so accented citekeys are matched
-    new_body = re.sub(r"\[([^\]\[]{1,120})\]", _replacer, body)
+    new_body = re.sub(r"\[([^\]\[]+)\]", _replacer, body)
     return new_body, ordered_rows
 
 

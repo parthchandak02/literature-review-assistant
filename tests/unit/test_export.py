@@ -3223,3 +3223,16 @@ async def test_domain_term_floor_relaxes_for_small_included_cohort(tmp_path: Pat
             review_config=review,
         )
     assert all(v.code != "DOMAIN_TERM_FIDELITY_WEAK" for v in result.violations)
+
+
+def test_convert_to_numbered_citations_handles_long_groups_but_not_long_prose() -> None:
+    keys = [f"Longsurnamestudy{n}Author2020" for n in range(1, 9)]
+    citations = [(f"c{n}", key, None, f"Study {n}", "[]", 2020, "J", None) for n, key in enumerate(keys, 1)]
+
+    numbered, ordered = convert_to_numbered_citations(f"Many studies agree [{', '.join(keys)}].", citations)
+    assert numbered == "Many studies agree " + ", ".join(f"[{n}]" for n in range(1, 9)) + "."
+    assert [row[1] for row in ordered] == keys
+
+    prose = f"[this long aside explains the choice of outcome in a full sentence that nobody would call a citation, as in {keys[0]}, {keys[0]}]"
+    kept, _ = convert_to_numbered_citations(prose, citations)
+    assert kept == prose
