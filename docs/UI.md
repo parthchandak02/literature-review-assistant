@@ -106,10 +106,10 @@ The chrome "Download submission package" runs `ensureSubmissionPackage`: Build, 
 - A card shows the title (3 lines, full title in a tooltip), status, one key metric and the date. The metric is hidden until search has found records. Funnel, cost and workflow id sit behind the metric's details toggle
 - Status text comes from `runStatusLabel`; caps are CSS only
 - A card that cannot be opened shows why ("No database yet") as a subtitle and in its tooltip
-- The actions menu (`DropdownMenu`) holds Add note, Move to In progress, Move to Completed, Archive and, for archived reviews, Delete permanently
+- The actions menu (`DropdownMenu`) holds Add note, Move to In progress, Move to Completed and Archive. There is no delete: run records are always kept
 - Archive and the Move to... actions apply at once, then show a sonner toast with Undo that restores the previous lane
 - Archiving or moving to Completed the review on screen goes home. Its Undo restores the lane and reopens the review on the tab it was on (`useRunRegistryActions`)
-- Stop and Delete use `ConfirmDialog`. It shows `onConfirm` errors inline (`role="alert"`) and stays open. The delete dialog names the review and #id and lists what is removed: the run directory (database, manuscript, figures, submission package, PDFs, logs and artifacts) and the registry row. The backend also removes sibling `run_*` dirs in the review's own `wf-NNNN-*` folder and prunes empty parent folders
+- Stop uses `ConfirmDialog`. It shows `onConfirm` errors inline (`role="alert"`) and stays open
 - Mobile: the sidebar is a left `Sheet` (dialog role, focus trap, Esc). Focus returns to "Open menu" on close
 - Resize handle: `role="separator"` with `aria-valuenow`; arrow keys step 16px (Shift 64px), Home/End jump to 200/420, and double-click resets to 240
 

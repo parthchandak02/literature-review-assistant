@@ -4,7 +4,6 @@ import { describe, expect, it, vi } from "vitest"
 import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { ConfirmDialog } from "./ConfirmDialog"
-import { DeleteConfirmDialog } from "./DeleteConfirmDialog"
 
 describe("ConfirmDialog", () => {
   it("shows onConfirm errors inline and stays open", async () => {
@@ -68,26 +67,5 @@ describe("ConfirmDialog", () => {
     await user.click(screen.getByRole("button", { name: "Stop run" }))
     expect(onOpenChange).toHaveBeenCalledWith(false)
     expect(screen.queryByRole("alert")).not.toBeInTheDocument()
-  })
-})
-
-describe("DeleteConfirmDialog", () => {
-  it("names the review and lists what gets removed", () => {
-    render(
-      <DeleteConfirmDialog
-        open
-        onOpenChange={() => {}}
-        workflowId="wf-0007"
-        topic="What hospital-based and hospital-linked models of geriatric and palliative care improve outcomes?"
-        onConfirm={async () => {}}
-      />,
-    )
-    const dialog = screen.getByRole("dialog")
-    expect(dialog).toHaveTextContent(/Delete "What hospital-based and hospital-linked models of.*…" \(#7\)\?/)
-    expect(dialog).toHaveTextContent(/review database/i)
-    expect(dialog).toHaveTextContent(/manuscript/i)
-    expect(dialog).toHaveTextContent(/PDFs/)
-    expect(dialog).toHaveTextContent(/artifacts/i)
-    expect(screen.getByRole("button", { name: "Delete permanently" })).toBeInTheDocument()
   })
 })

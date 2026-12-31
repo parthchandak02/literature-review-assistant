@@ -40,7 +40,6 @@ function setup(history: HistoryEntry[]) {
     onRestore: vi.fn(async () => {}),
     onHideCompleted: vi.fn(async () => {}),
     onRestoreCompleted: vi.fn(async () => {}),
-    onDelete: vi.fn(async () => {}),
   }
   const refetchHistory = vi.fn()
   const client = new QueryClient()

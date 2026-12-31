@@ -7,7 +7,6 @@ import {
   Play,
   Square,
   StickyNote,
-  Trash2,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { formatRunDate, formatShortDate } from "@/lib/format"
@@ -19,7 +18,6 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { ConfirmDialog } from "@/components/ConfirmDialog"
@@ -57,7 +55,6 @@ export interface RunNavCardProps {
   onArchive?: (workflowId: string, topic?: string) => void
   onMoveToCompleted?: (workflowId: string) => void
   onMoveToInProgress?: (workflowId: string) => void
-  onDelete?: (workflowId: string) => void
   /** A lane move for this card is in flight. */
   busy?: boolean
   noteValue?: string
@@ -89,7 +86,6 @@ export function RunNavCard({
   onArchive,
   onMoveToCompleted,
   onMoveToInProgress,
-  onDelete,
   busy = false,
   noteValue = "",
   noteFlashKey = 0,
@@ -170,11 +166,10 @@ export function RunNavCard({
       (model.variant === "archived" || (model.variant === "in-progress" && model.isCompletedLaneEligible)),
   )
   const canMoveToInProgress = Boolean(onMoveToInProgress && workflowId && isLane)
-  const canDelete = Boolean(onDelete && workflowId && model.variant === "archived")
   const canAddNote = Boolean(
     model.showNoteField && entry && onNoteChange && noteValue.trim() === "" && !noteOpen,
   )
-  const hasMenu = canArchive || canComplete || canMoveToInProgress || canDelete || canAddNote
+  const hasMenu = canArchive || canComplete || canMoveToInProgress || canAddNote
   const showNote = Boolean(
     model.showNoteField && entry && onNoteChange && (noteValue.trim() !== "" || noteOpen),
   )
@@ -321,15 +316,6 @@ export function RunNavCard({
                     <Archive aria-hidden />
                     Archive
                   </DropdownMenuItem>
-                )}
-                {canDelete && (
-                  <>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem destructive onSelect={() => onDelete!(workflowId!)}>
-                      <Trash2 aria-hidden />
-                      Delete permanently…
-                    </DropdownMenuItem>
-                  </>
                 )}
               </DropdownMenuContent>
             </DropdownMenu>

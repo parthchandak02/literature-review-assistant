@@ -2,7 +2,6 @@ import { useCallback, useRef } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import {
   archiveRun,
-  deleteRun,
   hideCompletedRun,
   restoreCompletedRun,
   restoreRun,
@@ -63,19 +62,6 @@ export function useRunRegistryActions({
     [navigate, setActiveRunTab, setSelectedRun],
   )
 
-  const handleSidebarDelete = useCallback(
-    async (workflowId: string) => {
-      await deleteRun(workflowId)
-      invalidateHistory()
-      if (leftRunRef.current?.run.workflowId === workflowId) leftRunRef.current = null
-      if (selectedRun?.workflowId === workflowId) {
-        setSelectedRun(null)
-        navigate("/", { replace: true })
-      }
-    },
-    [invalidateHistory, navigate, selectedRun?.workflowId, setSelectedRun],
-  )
-
   const handleSidebarArchive = useCallback(
     async (workflowId: string) => {
       await archiveRun(workflowId)
@@ -116,7 +102,6 @@ export function useRunRegistryActions({
   )
 
   return {
-    handleSidebarDelete,
     handleSidebarArchive,
     handleSidebarRestore,
     handleSidebarHideCompleted,

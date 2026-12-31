@@ -82,7 +82,6 @@ export interface RunSessionActions {
   handleGoHome: () => void
   handleSidebarResumeLauncher: (entry: HistoryEntry) => Promise<void>
   handleTimelineResumePhase: (phase: string) => Promise<void>
-  handleSidebarDelete: (workflowId: string) => Promise<void>
   handleSidebarArchive: (workflowId: string) => Promise<void>
   handleSidebarRestore: (workflowId: string, options?: LaneChangeOptions) => Promise<void>
   handleSidebarHideCompleted: (workflowId: string, options?: LaneChangeOptions) => Promise<void>

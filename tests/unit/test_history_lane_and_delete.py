@@ -1,8 +1,7 @@
-"""Sidebar lane pins (lane_override) and delete cleanup of run directories."""
+"""Sidebar lane pins (lane_override), and DELETE archiving a run instead of removing it."""
 
 from __future__ import annotations
 
-import os
 import pathlib
 
 import aiosqlite
@@ -13,7 +12,6 @@ import pytest_asyncio
 from src.db import workflow_registry as reg
 from src.web import app as web_app
 from src.web.path_guard import RUNS_ROOTS_ENV
-from src.web.run_cleanup import remove_workflow_run_dirs
 
 WF = "wf-9901"
 WF_OTHER = "wf-9902"
@@ -193,101 +191,51 @@ async def test_lane_endpoint_validates_body_and_workflow(runs_root: pathlib.Path
 
 
 # ---------------------------------------------------------------------------
-# Delete cleanup
+# Delete archives: nothing a user can call removes run records
 # ---------------------------------------------------------------------------
 
 
+def _tree(root: pathlib.Path) -> dict[str, bytes]:
+    return {
+        str(p.relative_to(root)): p.read_bytes()
+        for p in sorted(root.rglob("*"))
+        if p.is_file() and not p.name.startswith("workflows_registry.db")
+    }
+
+
 @pytest.mark.asyncio
-async def test_delete_removes_all_run_dirs_and_empty_parents(
-    runs_root: pathlib.Path, client: httpx.AsyncClient
-) -> None:
+async def test_delete_archives_and_keeps_every_file(runs_root: pathlib.Path, client: httpx.AsyncClient) -> None:
     run_dir = _make_run_dir(runs_root, f"{WF}-topic")
     sibling = run_dir.parent / "run_02-00-00AM"
     sibling.mkdir()
     (sibling / "app.jsonl").write_text("{}", encoding="utf-8")
-    await _register(runs_root, WF, run_dir)
-
-    resp = await client.delete(f"/api/history/{WF}", params={"run_root": str(runs_root)})
-    assert resp.status_code == 200
-    assert not run_dir.exists()
-    assert not sibling.exists()
-    assert not run_dir.parent.exists()
-    assert not (runs_root / "2026-09-01").exists()
-    assert runs_root.exists()
-    assert (runs_root / "workflows_registry.db").exists()
-    assert await reg.find_by_workflow_id(str(runs_root), WF) is None
-
-
-@pytest.mark.asyncio
-async def test_delete_keeps_other_workflows_and_non_run_files(
-    runs_root: pathlib.Path, client: httpx.AsyncClient
-) -> None:
-    run_dir = _make_run_dir(runs_root, f"{WF}-topic")
-    stray = run_dir.parent / "notes.txt"
-    stray.write_text("keep", encoding="utf-8")
     other = _make_run_dir(runs_root, f"{WF_OTHER}-topic")
     await _register(runs_root, WF, run_dir)
     await _register(runs_root, WF_OTHER, other)
+    before = _tree(runs_root)
+    params = {"run_root": str(runs_root)}
 
-    resp = await client.delete(f"/api/history/{WF}", params={"run_root": str(runs_root)})
-    assert resp.status_code == 200
-    assert not run_dir.exists()
-    assert stray.exists()
-    assert other.exists()
-    assert await reg.find_by_workflow_id(str(runs_root), WF_OTHER) is not None
+    for _ in range(2):  # deleting an archived run again must not remove it either
+        resp = await client.delete(f"/api/history/{WF}", params=params)
+        assert resp.status_code == 200
+        assert resp.json() == {"ok": True}
+        assert _tree(runs_root) == before
+        assert (await _row(runs_root, WF))["is_archived"] == 1
+    assert (await _row(runs_root, WF_OTHER))["is_archived"] == 0
 
-
-def test_cleanup_only_removes_own_run_in_shared_legacy_folder(runs_root: pathlib.Path) -> None:
-    run_dir = _make_run_dir(runs_root, "legacy-topic-slug", "run_01-00-00AM")
-    neighbour = _make_run_dir(runs_root, "legacy-topic-slug", "run_02-00-00AM")
-
-    result = remove_workflow_run_dirs(run_dir, runs_root, WF)
-    assert result.removed == [run_dir]
-    assert neighbour.exists()
+    assert (await client.post(f"/api/history/{WF}/restore", params=params)).status_code == 200
+    assert (await _row(runs_root, WF))["is_archived"] == 0
+    assert await reg.find_by_workflow_id(str(runs_root), WF) is not None
 
 
-def test_cleanup_keeps_sibling_owned_by_another_registry_row(runs_root: pathlib.Path) -> None:
-    run_dir = _make_run_dir(runs_root, f"{WF}-topic", "run_01-00-00AM")
-    claimed = _make_run_dir(runs_root, f"{WF}-topic", "run_02-00-00AM")
-
-    result = remove_workflow_run_dirs(run_dir, runs_root, WF, protected_dirs=[claimed])
-    assert not run_dir.exists()
-    assert claimed.exists()
-    assert claimed in result.kept
+@pytest.mark.asyncio
+async def test_delete_unknown_workflow_is_404(runs_root: pathlib.Path, client: httpx.AsyncClient) -> None:
+    await _register(runs_root, WF, _make_run_dir(runs_root, f"{WF}-topic"))
+    resp = await client.delete("/api/history/wf-9999", params={"run_root": str(runs_root)})
+    assert resp.status_code == 404
 
 
-def test_cleanup_never_follows_symlinks_outside_root(runs_root: pathlib.Path, tmp_path: pathlib.Path) -> None:
-    outside = tmp_path / "outside"
-    outside.mkdir()
-    (outside / "precious.txt").write_text("keep", encoding="utf-8")
-    run_dir = _make_run_dir(runs_root, f"{WF}-topic")
-    (run_dir.parent / "run_99-99-99PM").symlink_to(outside, target_is_directory=True)
-    (run_dir / "link").symlink_to(outside, target_is_directory=True)
-
-    remove_workflow_run_dirs(run_dir, runs_root, WF)
-    assert not run_dir.exists()
-    assert (outside / "precious.txt").exists()
-    assert (run_dir.parent / "run_99-99-99PM").is_symlink()
-
-
-def test_cleanup_rejects_paths_outside_root(runs_root: pathlib.Path, tmp_path: pathlib.Path) -> None:
-    outside = tmp_path / "elsewhere" / "run_01"
-    outside.mkdir(parents=True)
-    with pytest.raises(ValueError):
-        remove_workflow_run_dirs(outside, runs_root, WF)
-    with pytest.raises(ValueError):
-        remove_workflow_run_dirs(runs_root, runs_root, WF)
-    assert outside.exists()
-
-
-def test_cleanup_rejects_symlinked_run_dir_resolving_outside_root(
-    runs_root: pathlib.Path, tmp_path: pathlib.Path
-) -> None:
-    outside = tmp_path / "outside_run"
-    outside.mkdir()
-    link = runs_root / "2026-09-01" / f"{WF}-topic" / "run_01-00-00AM"
-    link.parent.mkdir(parents=True)
-    os.symlink(outside, link, target_is_directory=True)
-    with pytest.raises(ValueError):
-        remove_workflow_run_dirs(link, runs_root, WF)
-    assert outside.exists()
+def test_no_web_code_removes_directory_trees() -> None:
+    web = pathlib.Path(web_app.__file__).parent
+    offenders = [str(p) for p in web.rglob("*.py") if "rmtree" in p.read_text(encoding="utf-8")]
+    assert offenders == []

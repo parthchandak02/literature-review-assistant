@@ -24,7 +24,6 @@ export {
   attachHistory,
   fetchActiveRun,
   resumeRun,
-  deleteRun,
   archiveRun,
   restoreRun,
   hideCompletedRun,
