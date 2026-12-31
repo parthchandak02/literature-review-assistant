@@ -351,11 +351,12 @@ async def test_history_archive_restore_and_delete_flow(client: httpx.AsyncClient
     delete_res = await client.delete(f"/api/history/wf-2000?run_root={run_root}")
     assert delete_res.status_code == 200
     assert delete_res.json().get("ok") is True
-    assert not run_dir.exists()
+    assert db_path.exists()
 
     history_after_delete = await client.get(f"/api/history?run_root={run_root}")
     assert history_after_delete.status_code == 200
-    assert all(r["workflow_id"] != "wf-2000" for r in history_after_delete.json())
+    kept_row = next(r for r in history_after_delete.json() if r["workflow_id"] == "wf-2000")
+    assert kept_row["is_archived"] is True
 
 
 # ---------------------------------------------------------------------------

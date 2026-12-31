@@ -18,7 +18,6 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip"
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet"
-import { DeleteConfirmDialog } from "@/components/DeleteConfirmDialog"
 import { ThemeToggle } from "@/components/ThemeToggle"
 import { SidebarTooltip } from "@/components/sidebar/SidebarTooltip"
 import {
@@ -73,7 +72,6 @@ export function Sidebar({
     handleSidebarRestore: onRestore,
     handleSidebarHideCompleted: onHideCompleted,
     handleSidebarRestoreCompleted: onRestoreCompleted,
-    handleSidebarDelete: onDelete,
     handleCancel: onCancel,
     handleGoHome: onGoHome,
   } = useRunSessionActions()
@@ -107,8 +105,6 @@ export function Sidebar({
     openingId,
     resumingId,
     busyId,
-    deleteConfirmWorkflowId,
-    setDeleteConfirmWorkflowId,
     notes,
     setNotes,
     noteFlashCounters,
@@ -117,8 +113,6 @@ export function Sidebar({
     handleArchive,
     handleMoveToCompleted,
     handleMoveToInProgress,
-    handleDeleteRequest,
-    handleDeleteConfirm,
   } = useSidebarRuns({
     history,
     refetchHistory,
@@ -129,7 +123,6 @@ export function Sidebar({
     onRestore,
     onHideCompleted,
     onRestoreCompleted,
-    onDelete,
     isMobile,
     onToggle,
   })
@@ -193,8 +186,6 @@ export function Sidebar({
 
   const railCollapsed = !isMobile && collapsed
   const shortcut = sidebarShortcutLabel()
-  const deleteTopic =
-    history.find((e) => e.workflow_id === deleteConfirmWorkflowId)?.topic ?? null
 
   const body = (
     <>
@@ -293,7 +284,6 @@ export function Sidebar({
           onArchive={(id, topic) => void handleArchive(id, topic)}
           onMoveToCompleted={(id) => void handleMoveToCompleted(id)}
           onMoveToInProgress={(id) => void handleMoveToInProgress(id)}
-          onDelete={handleDeleteRequest}
         />
       </div>
 
@@ -342,16 +332,6 @@ export function Sidebar({
     </>
   )
 
-  const deleteDialog = (
-    <DeleteConfirmDialog
-      open={deleteConfirmWorkflowId !== null}
-      onOpenChange={(open) => !open && setDeleteConfirmWorkflowId(null)}
-      workflowId={deleteConfirmWorkflowId}
-      topic={deleteTopic}
-      onConfirm={handleDeleteConfirm}
-    />
-  )
-
   if (isMobile) {
     return (
       <TooltipProvider delayDuration={0}>
@@ -376,7 +356,6 @@ export function Sidebar({
             {body}
           </SheetContent>
         </Sheet>
-        {deleteDialog}
       </TooltipProvider>
     )
   }
@@ -415,7 +394,6 @@ export function Sidebar({
           />
         )}
       </aside>
-      {deleteDialog}
     </TooltipProvider>
   )
 }

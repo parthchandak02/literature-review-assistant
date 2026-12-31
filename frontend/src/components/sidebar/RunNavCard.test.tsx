@@ -171,7 +171,6 @@ describe("RunNavCard actions menu", () => {
   it("names lane destinations for archived reviews", async () => {
     const user = userEvent.setup()
     const onMoveToInProgress = vi.fn()
-    const onDelete = vi.fn()
     const model = buildRunCardModel({
       source: "lane",
       entry: { ...baseEntry, is_archived: true },
@@ -187,13 +186,13 @@ describe("RunNavCard actions menu", () => {
         onArchive={vi.fn()}
         onMoveToCompleted={vi.fn()}
         onMoveToInProgress={onMoveToInProgress}
-        onDelete={onDelete}
       />,
     )
     await user.click(screen.getByRole("button", { name: "More actions" }))
     expect(screen.getByRole("menuitem", { name: "Move to Completed" })).toBeInTheDocument()
     expect(screen.queryByRole("menuitem", { name: "Archive" })).not.toBeInTheDocument()
     expect(screen.queryByRole("menuitem", { name: /^Restore/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole("menuitem", { name: /delete/i })).not.toBeInTheDocument()
     await user.click(screen.getByRole("menuitem", { name: "Move to In progress" }))
     expect(onMoveToInProgress).toHaveBeenCalledWith("wf-0002")
   })

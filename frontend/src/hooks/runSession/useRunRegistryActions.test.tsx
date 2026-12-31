@@ -9,7 +9,6 @@ import { useRunRegistryActions } from "./useRunRegistryActions"
 
 const api = vi.hoisted(() => ({
   archiveRun: vi.fn(async () => {}),
-  deleteRun: vi.fn(async () => {}),
   hideCompletedRun: vi.fn(async () => {}),
   restoreCompletedRun: vi.fn(async () => {}),
   restoreRun: vi.fn(async () => {}),

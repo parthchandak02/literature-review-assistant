@@ -108,17 +108,6 @@ export async function resumeRun(
   return res.json() as Promise<RunResponse>
 }
 
-export async function deleteRun(workflowId: string, runRoot = "runs"): Promise<void> {
-  const params = new URLSearchParams({ run_root: runRoot })
-  const res = await fetch(`${API_BASE}/history/${workflowId}?${params}`, {
-    method: "DELETE",
-  })
-  if (!res.ok) {
-    const text = await res.text()
-    throw new Error(`Failed to delete run: ${text}`)
-  }
-}
-
 export async function archiveRun(workflowId: string, runRoot = "runs"): Promise<void> {
   const params = new URLSearchParams({ run_root: runRoot })
   const res = await fetch(`${API_BASE}/history/${workflowId}/archive?${params}`, {

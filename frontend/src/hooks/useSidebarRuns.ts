@@ -191,7 +191,6 @@ export interface UseSidebarRunsOptions {
   onRestore: (workflowId: string, options?: LaneChangeOptions) => Promise<void>
   onHideCompleted: (workflowId: string, options?: LaneChangeOptions) => Promise<void>
   onRestoreCompleted: (workflowId: string, options?: LaneChangeOptions) => Promise<void>
-  onDelete: (workflowId: string) => Promise<void>
   isMobile?: boolean
   onToggle?: () => void
 }
@@ -206,7 +205,6 @@ export function useSidebarRuns({
   onRestore,
   onHideCompleted,
   onRestoreCompleted,
-  onDelete,
   isMobile = false,
   onToggle,
 }: UseSidebarRunsOptions) {
@@ -215,7 +213,6 @@ export function useSidebarRuns({
   const [openingId, setOpeningId] = useState<string | null>(null)
   const [resumingId, setResumingId] = useState<string | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
-  const [deleteConfirmWorkflowId, setDeleteConfirmWorkflowId] = useState<string | null>(null)
 
   const [notes, setNotes] = useState<Record<string, string>>({})
   const [noteFlashCounters, setNoteFlashCounters] = useState<Record<string, number>>({})
@@ -403,19 +400,6 @@ export function useSidebarRuns({
     [moveWithUndo],
   )
 
-  const handleDeleteRequest = useCallback((workflowId: string) => {
-    setDeleteConfirmWorkflowId(workflowId)
-  }, [])
-
-  const handleDeleteConfirm = useCallback(
-    async (workflowId: string) => {
-      await onDelete(workflowId)
-      optimisticHistoryUpdate((prev) => prev.filter((e) => e.workflow_id !== workflowId))
-      void refetchHistory()
-    },
-    [onDelete, optimisticHistoryUpdate, refetchHistory],
-  )
-
   const partitions = partitionHistory(history)
   const shouldShowStandaloneLiveCard = computeShouldShowStandaloneLiveCard(liveRun, history)
 
@@ -426,8 +410,6 @@ export function useSidebarRuns({
     openingId,
     resumingId,
     busyId,
-    deleteConfirmWorkflowId,
-    setDeleteConfirmWorkflowId,
     notes,
     setNotes,
     noteFlashCounters,
@@ -436,7 +418,5 @@ export function useSidebarRuns({
     handleArchive,
     handleMoveToCompleted,
     handleMoveToInProgress,
-    handleDeleteRequest,
-    handleDeleteConfirm,
   }
 }

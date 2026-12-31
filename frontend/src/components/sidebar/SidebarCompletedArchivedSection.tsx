@@ -24,7 +24,6 @@ export interface SidebarCompletedArchivedSectionProps {
   onArchive: (id: string, topic?: string) => void
   onMoveToCompleted: (id: string) => void
   onMoveToInProgress: (id: string) => void
-  onDelete: (id: string) => void
 }
 
 function LaneIcon({ lane }: { lane: "completed" | "archived" }) {
@@ -148,7 +147,6 @@ export function SidebarCompletedArchivedSection({
   onArchive,
   onMoveToCompleted,
   onMoveToInProgress,
-  onDelete,
 }: SidebarCompletedArchivedSectionProps) {
   if (collapsed) {
     return (
@@ -189,7 +187,6 @@ export function SidebarCompletedArchivedSection({
       onArchive={onArchive}
       onMoveToCompleted={onMoveToCompleted}
       onMoveToInProgress={onMoveToInProgress}
-      onDelete={onDelete}
     />
   )
 

@@ -26,7 +26,6 @@ from src.db.workflow_registry import set_lane_override as _set_registry_lane_ove
 from src.db.workflow_registry import update_notes as _update_registry_notes
 from src.orchestration.resume import USER_RESUMABLE_PHASE_ORDER
 from src.web.path_guard import require_allowed_run_root
-from src.web.run_cleanup import remove_workflow_run_dirs
 from src.web.shared import (
     AttachRequest,
     HistoryEntry,
@@ -526,50 +525,8 @@ async def resume_run(req: ResumeRequest) -> RunResponse:
 
 @router.delete("/api/history/{workflow_id}")
 async def delete_run(workflow_id: str, run_root: str = "runs") -> dict[str, bool]:
-    """Delete a run from the registry and remove its run directory."""
-    root = require_allowed_run_root(run_root)
-    _lifecycle_coordinator.ensure_not_running(
-        workflow_id,
-        detail="Cannot delete a run that is currently in progress",
-    )
-
-    db_path = await _run_resolver.resolve_registry_db_path(workflow_id, run_root)
-    if not db_path:
-        raise HTTPException(status_code=404, detail="Workflow not found in registry")
-
-    run_dir = pathlib.Path(db_path).parent.resolve()
-    if run_dir == root or not run_dir.is_relative_to(root):
-        raise HTTPException(status_code=400, detail="Workflow run directory is outside run_root")
-    registry = root / "workflows_registry.db"
-
-    try:
-        async with _open_registry_db(str(registry)) as db:
-            async with db.execute(
-                "SELECT db_path FROM workflows_registry WHERE workflow_id != ?",
-                (workflow_id,),
-            ) as cur:
-                other_db_paths = [str(r[0]) for r in await cur.fetchall() if r[0]]
-            await db.execute(
-                "DELETE FROM workflows_registry WHERE workflow_id = ?",
-                (workflow_id,),
-            )
-            await db.commit()
-    except Exception as exc:
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
-
-    invalidate_stats_cache(workflow_id)
-
-    try:
-        remove_workflow_run_dirs(
-            run_dir,
-            root,
-            workflow_id,
-            protected_dirs=[pathlib.Path(p).parent for p in other_db_paths],
-        )
-    except (OSError, ValueError):
-        _logger.warning("Failed to clean up run directories for %s", workflow_id, exc_info=True)
-
-    return {"ok": True}
+    """Archive the run. Run records are never deleted: the run directory and registry row stay."""
+    return await archive_history_run(workflow_id, str(require_allowed_run_root(run_root)))
 
 
 @router.post("/api/history/{workflow_id}/archive")
