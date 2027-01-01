@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import {
   formatAxisCost,
   formatUsd,
@@ -53,6 +53,15 @@ describe("niceCostTicks", () => {
 })
 
 describe("formatSpendBucketLabel", () => {
+  // Axis labels leave out the year only when it is the current one.
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date(2026, 7, 15))
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
   it("formats day buckets as readable dates", () => {
     expect(formatSpendBucketLabel("2026-08-12", "day")).toMatch(/Aug 12, 2026/)
     expect(formatSpendBucketAxisLabel("2026-08-12", "day")).toBe("Aug 12")
