@@ -66,7 +66,7 @@ _LP_MAX_CHARS = 32_000
 
 
 async def _parse_pdf_body(body: bytes, *, max_chars: int = _LP_MAX_CHARS) -> str:
-    """Parse PDF bytes off the event loop via bounded thread pool."""
+    """Parse PDF bytes off the event loop, one PDF at a time."""
     return await parse_pdf_bytes_async(body, max_chars=max_chars)
 
 

@@ -1,13 +1,14 @@
-"""Unit tests for thread-pool PDF parsing helpers."""
+"""Unit tests for PDF parsing helpers."""
 
 from __future__ import annotations
 
 import asyncio
+import sys
 
 import pytest
 
+from src.search import pdf_parse
 from src.search.pdf_parse import (
-    configure_pdf_parse_pool,
     is_binary_garbage,
     is_html_bytes,
     is_pdf_bytes,
@@ -87,8 +88,7 @@ def test_parse_pdf_bytes_valid_minimal_pdf() -> None:
 
 
 @pytest.mark.asyncio
-async def test_parse_pdf_bytes_async_uses_thread_pool() -> None:
-    configure_pdf_parse_pool(max_workers=2)
+async def test_parse_pdf_bytes_async_returns_text() -> None:
     body = b"async readable payload " * 30
     text = await parse_pdf_bytes_async(body, max_chars=500)
     assert "async readable payload" in text
@@ -96,7 +96,6 @@ async def test_parse_pdf_bytes_async_uses_thread_pool() -> None:
 
 @pytest.mark.asyncio
 async def test_parse_pdf_bytes_async_does_not_block_event_loop() -> None:
-    configure_pdf_parse_pool(max_workers=2)
     body = b"concurrent payload " * 40
 
     async def _tick() -> int:
@@ -109,3 +108,58 @@ async def test_parse_pdf_bytes_async_does_not_block_event_loop() -> None:
         _tick(),
     )
     assert "concurrent payload" in results[0]
+
+
+def _table_pdf(label: str, pages: int = 6) -> bytes:
+    """A PDF with text and ruled tables, which is what breaks when two are read at once."""
+    fitz = pytest.importorskip("fitz")
+    doc = fitz.open()
+    for number in range(pages):
+        page = doc.new_page()
+        for line in range(20):
+            page.insert_text(
+                (72, 60 + line * 14), f"{label} page {number} line {line}: fall rates dropped after training."
+            )
+        for row in range(8):
+            for col in range(4):
+                cell = fitz.Rect(72 + col * 100, 380 + row * 24, 172 + col * 100, 404 + row * 24)
+                page.draw_rect(cell)
+                page.insert_text((cell.x0 + 4, cell.y0 + 15), f"{label}-{row}-{col}")
+    data = doc.tobytes()
+    doc.close()
+    return data
+
+
+@pytest.mark.asyncio
+async def test_pdfs_requested_together_read_the_same_as_one_by_one() -> None:
+    bodies = [_table_pdf(f"study{index}") for index in range(8)]
+    expected = [parse_pdf_bytes(body) for body in bodies]
+    assert all(f"study{index} page 5" in text for index, text in enumerate(expected))
+
+    broken = b"%PDF-1.7\n" + bytes(range(256)) * 20
+    results = await asyncio.gather(*(parse_pdf_bytes_async(body) for body in [*bodies[:4], broken, *bodies[4:]]))
+
+    assert results[4] == ""
+    assert results[:4] + results[5:] == expected
+
+
+@pytest.mark.asyncio
+async def test_stuck_pdf_is_stopped_and_the_next_one_is_read(monkeypatch: pytest.MonkeyPatch) -> None:
+    body = _table_pdf("next", pages=1)
+    with monkeypatch.context() as patch:
+        patch.setattr(pdf_parse, "_reader_command", [sys.executable, "-c", "import time; time.sleep(60)"])
+        patch.setattr(pdf_parse, "PDF_READ_TIMEOUT_SECONDS", 0.5)
+        assert await asyncio.wait_for(parse_pdf_bytes_async(body), timeout=10) == ""
+    assert "next page 0" in await parse_pdf_bytes_async(body)
+
+
+@pytest.mark.asyncio
+async def test_crashed_reader_returns_no_text(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(pdf_parse, "_reader_command", [sys.executable, "-c", "import os; os.abort()"])
+    assert await parse_pdf_bytes_async(_table_pdf("crash", pages=1)) == ""
+
+
+def test_parse_pdf_bytes_stops_at_max_chars_with_the_same_text() -> None:
+    body = _table_pdf("long")
+    full = parse_pdf_bytes(body, max_chars=10**9)
+    assert parse_pdf_bytes(body, max_chars=1500) == full[:1500]

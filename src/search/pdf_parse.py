@@ -5,9 +5,10 @@ from __future__ import annotations
 import asyncio
 import io
 import logging
+import subprocess
+import sys
 import unicodedata
 from concurrent.futures import ThreadPoolExecutor
-from functools import partial
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
@@ -15,27 +16,14 @@ logger = logging.getLogger(__name__)
 # Default cap aligned with pdf_retrieval extractor budget.
 DEFAULT_PDF_MAX_CHARS = 32_000
 
-_parse_executor: ThreadPoolExecutor | None = None
-_parse_pool_size = 4
-
-
-def configure_pdf_parse_pool(max_workers: int = 4) -> None:
-    """Configure bounded thread pool for PDF parsing (call once at startup)."""
-    global _parse_executor, _parse_pool_size
-    _parse_pool_size = max(1, int(max_workers))
-    if _parse_executor is not None:
-        _parse_executor.shutdown(wait=False, cancel_futures=True)
-    _parse_executor = ThreadPoolExecutor(
-        max_workers=_parse_pool_size,
-        thread_name_prefix="pdf-parse",
-    )
-
-
-def _get_parse_executor() -> ThreadPoolExecutor:
-    if _parse_executor is None:
-        configure_pdf_parse_pool(_parse_pool_size)
-    assert _parse_executor is not None
-    return _parse_executor
+# PyMuPDF cannot read two PDFs at once in one process: parallel reads fail with
+# "not a textpage of this page". One worker means PDFs take turns. Each is read in
+# its own short-lived process, so a stuck or crashing PDF is stopped without
+# blocking the PDFs behind it.
+PDF_READ_TIMEOUT_SECONDS = 20.0
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+_reader_command = [sys.executable, "-m", "src.search.pdf_parse"]
+_parse_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="pdf-parse")
 
 
 def is_pdf_bytes(body: bytes | None) -> bool:
@@ -101,7 +89,10 @@ def validated_full_text(text: str, *, max_chars: int = DEFAULT_PDF_MAX_CHARS) ->
 
 
 def parse_pdf_bytes(body: bytes, *, max_chars: int = DEFAULT_PDF_MAX_CHARS) -> str:
-    """Parse raw PDF bytes into markdown text (sync — run via thread pool only)."""
+    """Parse raw PDF bytes into markdown text.
+
+    Not safe to call from several threads; use parse_pdf_bytes_async in the app.
+    """
     if not body or len(body) < 100:
         return ""
     try:
@@ -110,7 +101,13 @@ def parse_pdf_bytes(body: bytes, *, max_chars: int = DEFAULT_PDF_MAX_CHARS) -> s
 
         doc = fitz.open(stream=io.BytesIO(body), filetype="pdf")
         try:
-            md_text: str = pymupdf4llm.to_markdown(doc)
+            headers = pymupdf4llm.IdentifyHeaders(doc)
+            md_text = ""
+            # Later pages would be cut off anyway, and a single page can take minutes.
+            for page_number in range(doc.page_count):
+                md_text += pymupdf4llm.to_markdown(doc, pages=[page_number], hdr_info=headers, show_progress=False)
+                if len(md_text) >= max_chars:
+                    break
         finally:
             doc.close()
         return validated_full_text(md_text[:max_chars], max_chars=max_chars)
@@ -120,9 +117,42 @@ def parse_pdf_bytes(body: bytes, *, max_chars: int = DEFAULT_PDF_MAX_CHARS) -> s
         return validated_full_text(decoded, max_chars=max_chars)
 
 
+def _read_in_own_process(body: bytes, max_chars: int) -> str:
+    """Read one PDF in a separate process, stopped after PDF_READ_TIMEOUT_SECONDS."""
+    try:
+        done = subprocess.run(
+            [*_reader_command, str(max_chars)],
+            input=body,
+            capture_output=True,
+            cwd=_REPO_ROOT,
+            timeout=PDF_READ_TIMEOUT_SECONDS,
+            check=True,
+        )
+    except subprocess.TimeoutExpired:
+        logger.warning("PDF reading stopped after %.0fs (%d bytes).", PDF_READ_TIMEOUT_SECONDS, len(body))
+        return ""
+    except subprocess.CalledProcessError as exc:
+        detail = exc.stderr.decode("utf-8", errors="replace")[-300:]
+        logger.warning("PDF reader process failed with code %s: %s", exc.returncode, detail)
+        return ""
+    return done.stdout.decode("utf-8", errors="surrogatepass")
+
+
 async def parse_pdf_bytes_async(body: bytes, *, max_chars: int = DEFAULT_PDF_MAX_CHARS) -> str:
-    """Offload PDF parsing to bounded thread pool so the event loop stays responsive."""
+    """Parse a PDF off the event loop, one at a time across the whole app."""
+    if not body or len(body) < 100:
+        return ""
     loop = asyncio.get_running_loop()
-    executor = _get_parse_executor()
-    fn = partial(parse_pdf_bytes, body, max_chars=max_chars)
-    return await loop.run_in_executor(executor, fn)
+    return await loop.run_in_executor(_parse_executor, _read_in_own_process, body, max_chars)
+
+
+def _reader_main() -> None:
+    """Child process: PDF bytes on stdin, text on stdout."""
+    out = sys.stdout.buffer
+    sys.stdout = sys.stderr  # keep library messages out of the text
+    text = parse_pdf_bytes(sys.stdin.buffer.read(), max_chars=int(sys.argv[1]))
+    out.write(text.encode("utf-8", errors="surrogatepass"))
+
+
+if __name__ == "__main__":
+    _reader_main()
