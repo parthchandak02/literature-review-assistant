@@ -230,7 +230,11 @@ screening:
   batch_screen_validation_max_sample: 60
   # Number of batch LLM ranker calls sent concurrently (default 3 balances throughput vs. RPM).
   batch_screen_concurrency: 3
-  # Papers per LLM call in the dual-reviewer phase.
+  # Least text (about one page) a paper needs before reviewers judge its full text.
+  # With less, it is marked for a person to check.
+  fulltext_review_min_chars: 3000
+  # Papers per LLM call in the dual-reviewer phase (titles and abstracts only;
+  # each full text gets its own call so reviewers see all of it).
   # 0 = per-paper mode (one call per paper). 10 = send 10 papers per batch call.
   # Reduces dual-reviewer LLM calls by ~5x while preserving all decisions and callbacks.
   reviewer_batch_size: 10

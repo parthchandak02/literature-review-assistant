@@ -120,8 +120,9 @@ class _FakePDFRetriever:
                     success=True,
                     full_text=(
                         "Full text empirical trial evaluating digital reminder and medication adherence "
-                        "in primary care outpatient adults with measured outcome proportions."
-                    ),
+                        "in primary care outpatient adults with measured outcome proportions. "
+                    )
+                    * 25,
                     source="unpaywall",
                 )
                 if on_result:

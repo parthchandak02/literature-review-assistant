@@ -57,6 +57,21 @@ function renderRow(row: ScreeningRowData, override: ScreeningOverride | null = n
   }
 }
 
+describe("ScreeningPaperRow unread papers", () => {
+  it("asks for a person instead of showing an AI exclusion", () => {
+    renderRow(makeRow({ stage: "fulltext", exclusion_reason: "no_full_text", decided_by: "adjudicator" }))
+    expect(screen.getByText("Needs a person to check")).toBeInTheDocument()
+    expect(screen.queryByText("AI: Exclude")).toBeNull()
+    expect(screen.queryByRole("meter")).toBeNull()
+  })
+
+  it("shows the person's decision once there is one", () => {
+    renderRow(makeRow({ stage: "fulltext", exclusion_reason: "no_full_text", decided_by: "human_override" }))
+    expect(screen.queryByText("Needs a person to check")).toBeNull()
+    expect(screen.getByText("Human: Exclude")).toBeInTheDocument()
+  })
+})
+
 describe("ScreeningPaperRow decision buttons", () => {
   it("marks the AI default as pressed without the solid human fill", () => {
     const { include, exclude } = renderRow(makeRow())

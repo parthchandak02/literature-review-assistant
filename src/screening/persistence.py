@@ -20,13 +20,23 @@ async def persist_no_fulltext_exclusion(
     workflow_id: str,
     stage: str,
     paper_id: str,
+    chars_read: int = 0,
     on_screening_decision: Callable[[str, str, str, str | None, float | None], None] | None = None,
 ) -> ScreeningDecision:
+    """Mark a paper nobody has read for a person to check.
+
+    It is stored as not retrieved, so it is not counted as read and then left out.
+    """
+    found = (
+        f"only {chars_read} characters of its text could be read"
+        if chars_read
+        else "no full text could be found or read"
+    )
     decision = ScreeningDecision(
         paper_id=paper_id,
         decision=ScreeningDecisionType.EXCLUDE,
         confidence=1.0,
-        reason="Full text not retrievable.",
+        reason=f"Needs a person to check: {found}. No reviewer has judged this paper.",
         reviewer_type=ReviewerType.ADJUDICATOR,
         exclusion_reason=ExclusionReason.NO_FULL_TEXT,
     )
@@ -44,7 +54,7 @@ async def persist_no_fulltext_exclusion(
             decision_type="screening_no_fulltext",
             paper_id=paper_id,
             decision=ScreeningDecisionType.EXCLUDE.value,
-            rationale="Full text not retrievable; excluded per skip_fulltext_if_no_pdf.",
+            rationale=f"Needs a person to check: {found}. Counted as not retrieved.",
             actor=ReviewerType.ADJUDICATOR.value,
             phase="phase_3_screening",
         )

@@ -89,6 +89,11 @@ export function humanizeExclusionReason(value: string | null | undefined): strin
   return /^[a-z0-9_]+$/.test(text) ? humanizeSnake(text) : text
 }
 
+/** No reviewer judged this paper: its full text was missing or too short to read. */
+export function needsPersonCheck(paper: ScreenedPaper): boolean {
+  return paper.stage === "fulltext" && paper.exclusion_reason === "no_full_text" && !isHumanDecision(paper)
+}
+
 export function isHumanDecision(paper: ScreenedPaper): boolean {
   return paper.decided_by === "human_override"
 }

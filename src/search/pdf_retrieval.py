@@ -13,19 +13,11 @@ from pydantic import BaseModel, Field
 
 from src.config.env_context import get_env
 from src.models import CandidatePaper
-from src.search.pdf_parse import (
-    DEFAULT_PDF_MAX_CHARS,
-    parse_pdf_bytes_async,
-    validated_full_text,
-)
+from src.search.pdf_parse import parse_pdf_bytes_async, validated_full_text
 from src.utils.ssl_context import tcp_connector_with_certifi
 
 logger = logging.getLogger(__name__)
 
-# Maximum characters to keep from parsed PDF text before passing to the extractor.
-# Gemini 2.5 Pro supports 1M tokens; 32K chars is well within budget and
-# covers most academic papers (8-15 pages ~ 24K-45K chars).
-_PDF_MAX_CHARS = DEFAULT_PDF_MAX_CHARS
 _DOI_PREFIXES = (
     "https://dx.doi.org/",
     "http://dx.doi.org/",
@@ -145,7 +137,7 @@ class PDFRetriever:
                     **_tier_kwargs,
                 )
                 if ft_result and ft_result.source != "abstract":
-                    validated_text = validated_full_text(ft_result.text, max_chars=_PDF_MAX_CHARS)
+                    validated_text = validated_full_text(ft_result.text, max_chars=None)
                     if validated_text and len(validated_text) >= 500:
                         return PDFRetrievalResult(
                             paper_id=paper.paper_id,
@@ -160,7 +152,7 @@ class PDFRetriever:
                             success=True,
                         )
                     if ft_result.pdf_bytes and len(ft_result.pdf_bytes) > 1000:
-                        parsed = await parse_pdf_bytes_async(ft_result.pdf_bytes, max_chars=_PDF_MAX_CHARS)
+                        parsed = await parse_pdf_bytes_async(ft_result.pdf_bytes, whole=True)
                         if not parsed:
                             return PDFRetrievalResult(
                                 paper_id=paper.paper_id,
@@ -215,7 +207,7 @@ class PDFRetriever:
                         content_type = response.headers.get("Content-Type", "").lower()
                         body = await response.read()
                 if "application/pdf" in content_type:
-                    parsed_text = await parse_pdf_bytes_async(body, max_chars=_PDF_MAX_CHARS)
+                    parsed_text = await parse_pdf_bytes_async(body, whole=True)
                     if not parsed_text:
                         return PDFRetrievalResult(
                             paper_id=paper.paper_id,
@@ -243,15 +235,15 @@ class PDFRetriever:
 
                     lp = await _resolve_landing_page(url)
                     if lp:
-                        full_text = validated_full_text(lp.text, max_chars=_PDF_MAX_CHARS)
+                        full_text = validated_full_text(lp.text, max_chars=None)
                         lp_pdf = lp.pdf_bytes if lp.pdf_bytes and len(lp.pdf_bytes) > 1000 else None
                         if not full_text and lp_pdf:
-                            full_text = await parse_pdf_bytes_async(lp_pdf, max_chars=_PDF_MAX_CHARS)
+                            full_text = await parse_pdf_bytes_async(lp_pdf, whole=True)
                         if full_text and len(full_text.strip()) >= 500:
                             return PDFRetrievalResult(
                                 paper_id=paper.paper_id,
                                 resolved_url=url,
-                                full_text=full_text[:_PDF_MAX_CHARS],
+                                full_text=full_text,
                                 pdf_bytes=lp_pdf,
                                 source=lp.source if lp.source else "landing_page",
                                 reason_code="oa_recovered",
@@ -263,7 +255,7 @@ class PDFRetriever:
                 if self._looks_metadata_only_endpoint(url, content_type, body):
                     fallback_diagnostics.append(f"Resolver: metadata-only endpoint for {url[:80]}")
                     continue
-                decoded = body[:_PDF_MAX_CHARS].decode("utf-8", errors="ignore")
+                decoded = body.decode("utf-8", errors="ignore")
                 if decoded.strip():
                     return PDFRetrievalResult(
                         paper_id=paper.paper_id,

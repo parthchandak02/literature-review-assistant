@@ -44,10 +44,13 @@ from src.screening.persistence import (
     persist_protocol_exclusion,
 )
 from src.screening.prompts import (
+    REVIEWER_TEXT_MAX_CHARS,
     adjudicator_prompt,
+    fulltext_block,
     reviewer_a_prompt,
     reviewer_b_prompt,
 )
+from src.search.pdf_parse import UNREAD_PAGES_MARKER
 from src.search.pdf_retrieval import FullTextCoverageSummary, PDFRetrievalResult, PDFRetriever
 
 ScreeningResponse = ScreeningResponsePayload
@@ -436,7 +439,7 @@ class DualReviewerScreener:
                                 full_text_by_paper[paper_id] = result.full_text
                         processed_so_far += chunk_len
 
-                    coverage = self._coverage_from_map(to_process, full_text_by_paper)
+                    coverage = self._coverage_from_map(to_process, self._readable(full_text_by_paper))
                     skip_no_pdf = self.settings.screening.skip_fulltext_if_no_pdf
                     if not skip_no_pdf:
                         for paper in to_process:
@@ -447,7 +450,7 @@ class DualReviewerScreener:
                     coverage = self._coverage_from_map([], {})
                     full_text_by_paper = {}
             else:
-                coverage = self._coverage_from_map(to_process, full_text_by_paper)
+                coverage = self._coverage_from_map(to_process, self._readable(full_text_by_paper))
             self.last_fulltext_coverage = coverage
             await self._persist_fulltext_coverage(
                 workflow_id=workflow_id,
@@ -481,8 +484,7 @@ class DualReviewerScreener:
                     return None
                 if stage == "fulltext":
                     text = (full_text_by_paper or {}).get(paper.paper_id, "")
-                    skip_no_pdf = self.settings.screening.skip_fulltext_if_no_pdf
-                    if skip_no_pdf and not text.strip():
+                    if self._too_little_text(text):
                         # Ensure FK integrity: papers table must have a row before
                         # screening_decisions (which has a FK on papers.paper_id).
                         await self.repository.save_paper(paper)
@@ -491,6 +493,7 @@ class DualReviewerScreener:
                             workflow_id=workflow_id,
                             stage=stage,
                             paper_id=paper.paper_id,
+                            chars_read=len(text.strip()),
                             on_screening_decision=self.on_screening_decision,
                         )
                     else:
@@ -515,6 +518,36 @@ class DualReviewerScreener:
             elif outcome is not None:
                 decisions.append(outcome)
         return decisions
+
+    def _too_little_text(self, text: str) -> bool:
+        """True when there is not enough text for a reviewer to have read the paper."""
+        screening = self.settings.screening
+        return screening.skip_fulltext_if_no_pdf and len(text.strip()) < max(1, screening.fulltext_review_min_chars)
+
+    def _readable(self, full_texts: dict[str, str]) -> dict[str, str]:
+        return {paper_id: text for paper_id, text in full_texts.items() if not self._too_little_text(text)}
+
+    async def _log_text_seen(self, paper_id: str, stage: str, full_text: str | None, actor: str) -> None:
+        """Save with each full-text decision how many characters that reviewer was given."""
+        if stage != "fulltext":
+            return
+        text = full_text or ""
+        seen = min(len(text), REVIEWER_TEXT_MAX_CHARS)
+        notes = []
+        if seen < len(text):
+            notes.append(f"shortened: {len(text) - seen} of {len(text)} characters were not shown")
+        if UNREAD_PAGES_MARKER in text[:seen]:
+            notes.append("shortened: " + text[text.index(UNREAD_PAGES_MARKER) :].strip(" []"))
+        await self.repository.append_decision_log(
+            DecisionLogEntry(
+                decision_type="screening_text_seen",
+                paper_id=paper_id,
+                decision=str(seen),
+                rationale="; ".join(notes) or f"Saw the whole text, {seen} characters.",
+                actor=actor,
+                phase="phase_3_screening",
+            )
+        )
 
     @staticmethod
     def _coverage_from_map(
@@ -798,8 +831,10 @@ class DualReviewerScreener:
         lines = [header, self._BATCH_SYSTEM_PROMPT, "", "Papers to screen:"]
         allowed_ids: list[str] = []
         for paper in papers:
-            text = full_texts.get(paper.paper_id, "") if stage == "fulltext" else ""
-            content = (text[:1200] if text else (paper.abstract or ""))[:600].replace("\n", " ")
+            if stage == "fulltext":
+                content = fulltext_block(full_texts.get(paper.paper_id, ""))
+            else:
+                content = (paper.abstract or "")[:600].replace("\n", " ")
             lines.append(f"paper_id={paper.paper_id} | {paper.title} | {content}")
             allowed_ids.append(paper.paper_id)
         lines.extend(
@@ -1195,6 +1230,9 @@ class DualReviewerScreener:
                     phase="phase_3_screening",
                 )
             )
+            await self._log_text_seen(
+                paper.paper_id, stage, full_texts.get(paper.paper_id), decision.reviewer_type.value
+            )
         return parsed_map
 
     async def _screen_batch_mode(
@@ -1214,7 +1252,8 @@ class DualReviewerScreener:
         """
         from src.models import DualScreeningResult
 
-        batch_size = self.settings.screening.reviewer_batch_size
+        # A full paper gets a call of its own, so its whole text fits and papers cannot be mixed up.
+        batch_size = 1 if stage == "fulltext" else self.settings.screening.reviewer_batch_size
         ft = full_texts or {}
         include_thresh = self.settings.screening.stage1_include_threshold
         exclude_thresh = self.settings.screening.stage1_exclude_threshold
@@ -1224,20 +1263,21 @@ class DualReviewerScreener:
 
         # Heuristic pre-filters (no-full-text, protocol-only, insufficient-content) still run
         # per-paper before any LLM call, identical to the per-paper path.
-        skip_no_pdf = self.settings.screening.skip_fulltext_if_no_pdf
         heuristic_decisions: dict[str, ScreeningDecision] = {}
         llm_candidates: list[CandidatePaper] = []
         for paper in papers:
             await self.repository.save_paper(paper)
-            # Gate: if full-text screening and no PDF was retrieved, auto-exclude.
-            # Must mirror the _process_one path so skip_fulltext_if_no_pdf is enforced
+            # Gate: with little or no text there is nothing to judge, so a person has to look.
+            # Must mirror the _process_one path so the rule holds
             # regardless of whether batch mode or per-paper mode is active.
-            if stage == "fulltext" and skip_no_pdf and not ft.get(paper.paper_id, "").strip():
+            text = ft.get(paper.paper_id, "")
+            if stage == "fulltext" and self._too_little_text(text):
                 d = await persist_no_fulltext_exclusion(
                     self.repository,
                     workflow_id=workflow_id,
                     stage=stage,
                     paper_id=paper.paper_id,
+                    chars_read=len(text.strip()),
                     on_screening_decision=self.on_screening_decision,
                 )
                 heuristic_decisions[paper.paper_id] = d
@@ -1646,6 +1686,7 @@ class DualReviewerScreener:
         if stage == "fulltext" and decision.decision == ScreeningDecisionType.EXCLUDE:
             decision = self._enforce_fulltext_exclusion_reason(decision)
         await self._persist_reviewer_decision(workflow_id, stage, decision, "Reviewer decision generated.")
+        await self._log_text_seen(paper.paper_id, stage, full_text, decision.reviewer_type.value)
         if shadow_task is not None:
             await self._record_jev_shadow(workflow_id, stage, await shadow_task, {paper.paper_id: decision})
         return decision
@@ -1680,6 +1721,7 @@ class DualReviewerScreener:
                 phase="phase_3_screening",
             )
         )
+        await self._log_text_seen(paper.paper_id, stage, full_text, ReviewerType.ADJUDICATOR.value)
         return decision
 
     async def _request_decision(
