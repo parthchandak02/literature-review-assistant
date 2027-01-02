@@ -5,6 +5,20 @@ from __future__ import annotations
 from src.models import CandidatePaper, ReviewConfig, ScreeningDecision
 from src.search.source_quality import screening_quality_hint
 
+# Longest text sent to a reviewer. Far above any normal paper; it only keeps a book-length
+# file within a 1M-token model input, even in scripts that use about one token per character.
+REVIEWER_TEXT_MAX_CHARS = 800_000
+
+
+def fulltext_block(full_text: str) -> str:
+    """The paper's text exactly as every reviewer sees it, labelled whole or shortened."""
+    if len(full_text) <= REVIEWER_TEXT_MAX_CHARS:
+        return f"Full text ({len(full_text)} characters):\n{full_text}"
+    return (
+        f"Full text (shortened: first {REVIEWER_TEXT_MAX_CHARS} of {len(full_text)} characters):\n"
+        f"{full_text[:REVIEWER_TEXT_MAX_CHARS]}"
+    )
+
 
 def _topic_header(review: ReviewConfig, role: str, goal: str, backstory: str) -> str:
     keyword_block = ", ".join(review.keywords)
@@ -99,7 +113,7 @@ def _paper_block(paper: CandidatePaper, stage: str, full_text: str | None) -> st
         screening_quality_hint(paper),
     ]
     if stage == "fulltext":
-        lines.append(f"Full Text (truncated to 8000 chars): {(full_text or '')[:8000]}")
+        lines.append(fulltext_block(full_text or ""))
     return "\n".join(lines)
 
 

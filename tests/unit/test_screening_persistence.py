@@ -158,7 +158,9 @@ async def test_no_fulltext_exclusion_writes_dual_result(tmp_path: Path) -> None:
         assert decision.confidence == 1.0
         assert decision.reviewer_type == ReviewerType.ADJUDICATOR
         assert decision.exclusion_reason == ExclusionReason.NO_FULL_TEXT
-        assert decision.reason == "Full text not retrievable."
+        assert decision.reason == (
+            "Needs a person to check: no full text could be found or read. No reviewer has judged this paper."
+        )
         assert seen == [(paper.paper_id, "fulltext", "exclude", "fulltext_no_pdf_heuristic", 1.0)]
 
         stored = await _row(
@@ -186,7 +188,7 @@ async def test_no_fulltext_exclusion_writes_dual_result(tmp_path: Path) -> None:
         )
         assert logged == (
             "screening_no_fulltext",
-            "Full text not retrievable; excluded per skip_fulltext_if_no_pdf.",
+            "Needs a person to check: no full text could be found or read. Counted as not retrieved.",
             "adjudicator",
             "phase_3_screening",
         )

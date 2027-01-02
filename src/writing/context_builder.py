@@ -351,8 +351,8 @@ class WritingGroundingData(BaseModel):
     # Stage 1: title/abstract screening by two independent LLM reviewers.
     # Stage 2: full-text eligibility screening; full-text PDFs are retrieved via
     # a multi-tier resolver (Unpaywall, Semantic Scholar, Europe PMC, CORE, PMC).
-    # Papers for which full text cannot be retrieved are excluded with reason
-    # "Full text not retrievable" and counted in the PRISMA "Reports not retrieved" box.
+    # Papers whose full text is missing or too short to judge are marked for a person
+    # to check and counted in the PRISMA "Reports not retrieved" box.
     screening_method_description: str = (
         "Two independent automated reviewers screened titles and abstracts, "
         "with automated adjudication of disagreements. "

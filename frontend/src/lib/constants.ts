@@ -552,7 +552,7 @@ export const CHART_THEME = {
 export const REASON_LABELS: Record<string, string> = {
   insufficient_content_heuristic: "Skipped: abstract missing or too short",
   protocol_only_heuristic: "Skipped: protocol-only publication",
-  fulltext_no_pdf_heuristic: "Skipped: full text PDF unavailable",
+  fulltext_no_pdf_heuristic: "Needs a person to check: full text missing or too short",
   metadata_incomplete: "Skipped: missing required metadata",
   keyword_filter: "Skipped: no intervention keyword match",
   low_relevance_score: "Skipped: low BM25 relevance score",

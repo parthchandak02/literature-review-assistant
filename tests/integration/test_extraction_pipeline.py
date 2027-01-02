@@ -211,7 +211,7 @@ async def test_fulltext_coverage_report_is_logged_and_written(tmp_path) -> None:
             stage="fulltext",
             papers=papers,
             full_text_by_paper={
-                papers[0].paper_id: "Retrieved full text body.",
+                papers[0].paper_id: "Retrieved full text body. " * 150,
                 papers[1].paper_id: "",
             },
             coverage_report_path=str(report_path),

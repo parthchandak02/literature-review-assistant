@@ -61,13 +61,11 @@ _AUTH_OR_BOT_BLOCKED_STATUSES = {401, 403, 418, 429}
 
 # ScienceDirect returns non-OA papers as <500 chars -- treat as miss.
 _SD_MIN_CHARS = 500
-# Maximum chars returned from a landing-page HTML resolution.
-_LP_MAX_CHARS = 32_000
 
 
-async def _parse_pdf_body(body: bytes, *, max_chars: int = _LP_MAX_CHARS) -> str:
-    """Parse PDF bytes off the event loop, one PDF at a time."""
-    return await parse_pdf_bytes_async(body, max_chars=max_chars)
+async def _parse_pdf_body(body: bytes) -> str:
+    """Parse a whole PDF off the event loop, one PDF at a time."""
+    return await parse_pdf_bytes_async(body, whole=True)
 
 
 # Elsevier/ScienceDirect DOI prefixes. Article API only works for these;
@@ -602,7 +600,7 @@ async def _fetch_arxiv(
             _append_diag(diagnostics, "arXiv", "response is not a PDF")
             return None
         # Parse PDF up to the standard full-text budget so downstream screening and extraction see the whole paper
-        text = await _parse_pdf_body(body, max_chars=_LP_MAX_CHARS)
+        text = await _parse_pdf_body(body)
         if len(text.strip()) >= _SD_MIN_CHARS:
             return FullTextResult(text=text, source="arxiv_pdf", pdf_bytes=body)
         # Fallback: return PDF bytes only (caller can parse)
@@ -651,7 +649,7 @@ async def _fetch_biorxiv_medrxiv(
                         body = await resp.read()
                 if not is_pdf_bytes(body):
                     continue
-                text = await _parse_pdf_body(body, max_chars=_LP_MAX_CHARS)
+                text = await _parse_pdf_body(body)
                 if len(text.strip()) >= _SD_MIN_CHARS:
                     return FullTextResult(
                         text=text,
@@ -743,7 +741,7 @@ async def _fetch_openalex_content(
                         body = await resp.read()
                 if not is_pdf_bytes(body):
                     continue
-                text = await _parse_pdf_body(body, max_chars=_LP_MAX_CHARS)
+                text = await _parse_pdf_body(body)
                 if len(text.strip()) >= _SD_MIN_CHARS:
                     logger.info("OpenAlex Content: PDF fetched from %s", pdf_url[:70])
                     return FullTextResult(text=text, source="openalex_content", pdf_bytes=body)
@@ -838,7 +836,7 @@ async def _fetch_europepmc_pdf_render(
                 "response is not a PDF" if not is_html_bytes(body) else "HTML response",
             )
             return None
-        text = await _parse_pdf_body(body, max_chars=_LP_MAX_CHARS)
+        text = await _parse_pdf_body(body)
         logger.info("EuropePMC: PDF retrieved for %s", pmcid_norm)
         return FullTextResult(text=text, pdf_bytes=body, source="europepmc_pdf")
     except Exception as exc:
@@ -903,7 +901,7 @@ async def _fetch_pmc(doi: str, pmid: str | None = None, diagnostics: list[str] |
                     if presp.status == 200:
                         pbody = await presp.read()
                         if is_pdf_bytes(pbody):
-                            text = await _parse_pdf_body(pbody, max_chars=_LP_MAX_CHARS)
+                            text = await _parse_pdf_body(pbody)
                             logger.info("PMC: PDF retrieved for %s", pmcid)
                             return FullTextResult(text=text, pdf_bytes=pbody, source="pmc_pdf")
             except Exception as pdf_exc:
@@ -996,7 +994,7 @@ async def _fetch_crossref_links(
                         body = await resp.read()
                 if not is_pdf_bytes(body):
                     continue
-                text = await _parse_pdf_body(body, max_chars=_LP_MAX_CHARS)
+                text = await _parse_pdf_body(body)
                 if len(text.strip()) >= _SD_MIN_CHARS:
                     return FullTextResult(text=text, source="crossref_link", pdf_bytes=body)
                 return FullTextResult(text="", source="crossref_link", pdf_bytes=body)
@@ -1229,7 +1227,7 @@ async def _fetch_url_direct(
         if not is_pdf_bytes(body):
             _append_diag(diagnostics, "PublisherDirect", "not a PDF")
             return None
-        text = await _parse_pdf_body(body, max_chars=_LP_MAX_CHARS)
+        text = await _parse_pdf_body(body)
         logger.info("PublisherDirect: PDF fetched from %s", pdf_url[:80])
         return FullTextResult(
             text=text if text else "",
@@ -1455,7 +1453,7 @@ async def _resolve_landing_page(
 
         # The landing URL itself served a PDF directly (check content-type and magic bytes).
         if is_pdf_bytes(body):
-            text = await _parse_pdf_body(body, max_chars=_LP_MAX_CHARS)
+            text = await _parse_pdf_body(body)
             if len(text.strip()) >= _SD_MIN_CHARS:
                 return FullTextResult(text=text, source="landing_page_pdf", pdf_bytes=body)
             return FullTextResult(text="", source="landing_page_pdf", pdf_bytes=body)
@@ -1506,14 +1504,14 @@ async def _resolve_landing_page(
                         pbody = await presp.read()
                     if not is_pdf_bytes(pbody):
                         continue
-                    text = await _parse_pdf_body(pbody, max_chars=_LP_MAX_CHARS)
+                    text = await _parse_pdf_body(pbody)
                     logger.info(
                         "LandingPage: PDF resolved at %s for page %s",
                         pdf_url[:80],
                         url[:60],
                     )
                     return FullTextResult(
-                        text=text[:_LP_MAX_CHARS] if text else "",
+                        text=text,
                         source="landing_page_pdf",
                         pdf_bytes=pbody,
                     )

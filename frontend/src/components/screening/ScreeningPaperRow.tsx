@@ -10,6 +10,7 @@ import {
   ConfidenceMeter,
   DecisionBadge,
   DecisionButton,
+  NeedsPersonBadge,
   OverrideBadge,
   type DecisionSource,
 } from "./screeningBadges"
@@ -19,6 +20,7 @@ import {
   humanizeDecidedBy,
   humanizeExclusionReason,
   isHumanDecision,
+  needsPersonCheck,
   screeningRowDomId,
   type HumanDecision,
   type ScreeningRowData,
@@ -124,11 +126,13 @@ export const ScreeningPaperRow = memo(function ScreeningPaperRow({
         >
           {automationStep ? (
             <AutomationBadge step={automationStep} />
+          ) : needsPersonCheck(paper) ? (
+            <NeedsPersonBadge />
           ) : (
             <DecisionBadge decision={paper.decision} prefix={isHumanDecision(paper) ? "Human" : "AI"} />
           )}
           {override && <OverrideBadge decision={override.decision} />}
-          <ConfidenceMeter confidence={paper.confidence} />
+          {!needsPersonCheck(paper) && <ConfidenceMeter confidence={paper.confidence} />}
           {!readOnly && (
           <div className="flex items-center gap-1" role="group" aria-label="Your decision">
             <DecisionButton

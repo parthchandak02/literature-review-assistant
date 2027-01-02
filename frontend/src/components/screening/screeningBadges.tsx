@@ -18,6 +18,16 @@ export function DecisionBadge({ decision, prefix }: { decision: string; prefix?:
   )
 }
 
+/** Full text missing or too short, so no reviewer judged it. */
+export function NeedsPersonBadge() {
+  return (
+    <Badge variant="warning" size="sm">
+      <HelpCircle aria-hidden />
+      Needs a person to check
+    </Badge>
+  )
+}
+
 /** Removed by an automated step before any reviewer decision; not an AI reviewer call. */
 export function AutomationBadge({ step }: { step: string }) {
   const label = automationStepLabel(step)

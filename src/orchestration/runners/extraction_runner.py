@@ -57,12 +57,17 @@ from src.quality import (
     StudyRouter,
 )
 from src.quality.grade import _PLACEHOLDER_OUTCOME_NAMES
-from src.search.pdf_parse import is_pdf_bytes, parse_pdf_bytes_async
+from src.search.pdf_parse import DEFAULT_PDF_MAX_CHARS, is_pdf_bytes, parse_pdf_bytes_async
 from src.visualization import render_rob_traffic_light
 from src.writing.context_builder import sanitize_summary_text_for_writing
 
 _log = logging.getLogger(__name__)
 logger = logging.getLogger(__name__)
+
+
+def _extraction_text(ft_result) -> str:
+    """Text for extraction: PDFs are read whole for the reviewers, extraction keeps the first part."""
+    return ft_result.text[:DEFAULT_PDF_MAX_CHARS] if ft_result.pdf_bytes else ft_result.text
 
 
 def _rc(state: ReviewState):
@@ -393,7 +398,7 @@ async def run_extraction_quality_node(state: ReviewState, ctx: GraphRunContext[R
                         )
                     min_chars = getattr(extraction_cfg, "full_text_min_chars", 500)
                     if ft_result and ft_result.text and len(ft_result.text) >= min_chars:
-                        full_text = ft_result.text
+                        full_text = _extraction_text(ft_result)
                     elif ft_result and ft_result.pdf_bytes and len(ft_result.pdf_bytes) > 1000:
                         try:
                             full_text = await parse_pdf_bytes_async(ft_result.pdf_bytes)
@@ -549,7 +554,7 @@ async def run_extraction_quality_node(state: ReviewState, ctx: GraphRunContext[R
 
                 min_chars = getattr(extraction_cfg, "full_text_min_chars", 500)
                 if ft_result and ft_result.text and len(ft_result.text) >= min_chars:
-                    full_text = ft_result.text
+                    full_text = _extraction_text(ft_result)
                     if rc and rc.verbose:
                         _rc_print(rc, f"    [dim]full-text via {ft_result.source} ({len(full_text)} chars)[/]")
                 elif ft_result and ft_result.pdf_bytes and len(ft_result.pdf_bytes) > 1000:
